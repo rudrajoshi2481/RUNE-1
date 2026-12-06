@@ -629,3 +629,35 @@ Compare semantic_transfer trained on real data: acc@1 0.506. The generated corpu
 | system io | 42 | 0.000 / 0.000 | 0.000 / 0.000 |
 
 For the realistic deployment scenario — typical users cloning catalog nodes — generated-only training transfers at 81% acc@3 with ZERO real training data. The power-user corpus (half bespoke scripts) exaggerated the domain-shift verdict. Remaining gaps: script targets need real usage data or code-understanding; sys:io nodes are absent from generated corpus entirely (generation gap — include write/output terminal nodes in generation prompts).
+
+## Graph architecture ablation + training vectorization (2026-12-06, evening)
+
+**Vectorization.** Graph training was CPU-feeding-bound: contexts, features, and
+semantic conversions were recomputed every epoch with many tiny host->device
+transfers per batch. Rewritten to one-time encoding + device-resident semantic
+table indexed by integer ids + numpy batch assembly. Result: fit time for 35
+epochs dropped from minutes to **4-7 seconds**; 8 architectures train in two
+parallel waves totalling ~10 min vs 32+ min sequential. Device benchmark is
+definitive: CPU fits GCN slightly faster (3.8s vs 4.8s), GPU fits attention
+faster (4.0s vs 7.0s) — compute was never the bottleneck at this corpus scale,
+Python feeding was. Loss curves identical across devices.
+
+**Architecture ablation** (combined corpus, strict random-runbook, batch 512):
+
+| variant | acc@1 | acc@3 | mrr |
+|---|---|---|---|
+| graph_neural (GCN x2) | 0.673 | 0.862 | 0.774 |
+| graph_gcn_shallow (x1) | 0.668 | 0.865 | 0.771 |
+| graph_gcn_deep (x3) | 0.691 | 0.887 | 0.792 |
+| graph_gat (x2) | 0.700 | 0.896 | 0.799 |
+| graph_gat_shallow (x1) | 0.697 | 0.887 | 0.794 |
+| graph_gat_deep (x3) | 0.701 | 0.910 | 0.805 |
+| semantic_graph_neural | 0.680 | 0.893 | 0.789 |
+| semantic_graph_gat | 0.700 | 0.901 | 0.801 |
+
+Conclusions: (1) architecture choice barely matters — everything clusters in
+0.67-0.70 acc@1; attention and depth give at most ~1-2 points, within noise at
+this corpus size; (2) batch-512 costs ~1-2 points vs batch-64 on like-for-like
+runs, and 3x epochs does not recover it (0.670 — mild overfitting instead), so
+the gap is noise-scale, not step-count; (3) data volume/diversity remains the
+binding constraint, not model capacity — consistent with every prior ablation.
