@@ -695,3 +695,29 @@ Design decisions baked in:
 - insertion personalization deferred: type_markov composition stands (it beat
   semantic there in research); per-user insertion is a follow-up
 - sqlite serialized mode + service lock; scaling path is store-per-user shards
+
+## Load testing + serving architecture hardening (2026-12-06, night)
+
+Stress harness: `trash/stress_test.py` — N concurrent client processes,
+corpus-weighted traffic (90% suggest, 4% insertion, 3% feedback, 3% transitions).
+
+**The collapse the test caught.** First implementation: 1571ms for a single
+user's first request; 4+ concurrent users hit the 10s timeout universally.
+Root causes: (1) per-candidate python scoring loops over ~400 observed
+targets each — ~400k ops per full-catalog ranking; (2) rank caches were
+per-user-instance, so user-independent base arithmetic was recomputed for
+every user — 99% duplicated work.
+
+**Fixes.** (1) BLAS-vectorized `SemanticTransferRecommender.rank` —
+numerically identical to reference (max rel err 2.4e-07), 2103ms -> 91ms
+cold per source. (2) shared-base + per-user-delta serving: base ranking
+computed once per source GLOBALLY, personalization as additive deltas.
+(3) sqlite WAL + busy_timeout for multi-process writers.
+
+**Measured capacity (i7-7700HQ 8-core, warm caches):**
+1 worker: 70 rps ceiling, 650MB. 4 workers: 246 rps at c=64, 4x653MB —
+near-linear scaling, zero errors. Steady-state latency p50 7.3ms, p95 17.8ms.
+Boot ~5s warm cache / ~100s cold. Write p95 ~1.1s under max load (sqlite
+writer serialization; irrelevant at human traffic rates — postgres or
+per-user shards are the scaling path). Capacity translation: humans click
+~once per 10s, so 250 rps ≈ 2,500 simultaneously active users.
