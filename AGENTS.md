@@ -164,3 +164,12 @@ RUNBOOK_HUB_PACKAGES=data/hub_packages \
 
 Serving stack: fastapi==0.115.6, uvicorn==0.32.1, httpx==0.28.1 (tests).
 `Dockerfile.recommender` + `requirements-serve.txt` for the CPU-only image.
+
+## Ops tooling (tools/)
+
+Load-testing and serving helpers, run from the repo root:
+- `tools/start_server.sh <port> <workers>` — multi-worker production runner
+- `tools/serve_multi.py` — uvicorn factory runner (RUNBOOK_WORKERS env)
+- `tools/stress_test.py` — concurrency-sweep harness (hammer mode)
+- `tools/stress_scale.py` — thousands-of-users async harness (paced mode)
+- `tools/run_wave.sh <tag> <models...>` — parallel experiment waves

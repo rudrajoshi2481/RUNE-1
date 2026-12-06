@@ -56,7 +56,6 @@ class GraphNeuralRecommender(LogisticPairRecommender):
         self._train_graphs: dict[str, dict[str, Any]] = {}
         self._inference_graphs: dict[str, dict[str, Any]] = {}
         self._semantic_dim = 1
-        self.device = None
 
     def fit(self, transitions: list[dict[str, Any]], registry: dict[str, dict[str, Any]]) -> "GraphNeuralRecommender":
         if torch is None:
