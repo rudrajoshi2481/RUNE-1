@@ -601,3 +601,21 @@ The most important bottleneck remains **diverse validated data**, not GPU capaci
 - **PersonalizedSemanticTransfer** — drop-in subclass of semantic_transfer. All personalization terms are additive and bounded; cold-start catalog semantics can never be drowned out. New users degrade gracefully to exactly base-model scores (verified by test). Structurally forbidden candidates (self-loops) stay forbidden regardless of feedback (verified by test).
 
 Test coverage: acceptance-rate math, negative-memory counting, exact half-life decay ratio, cross-user aggregation, per-user isolation, repeat-boost direction, reject-penalty direction, global evidence direction, new-user identity with base model, self-loop immunity, empty-store edge cases.
+
+#### Validation experiments round (2026-12-06)
+
+**Transfer validation (`src/evaluate_transfer.py`) — the critical sobering result.** Train on generated corpus ONLY (2955 transitions, 685 runbooks), test on real corpus ONLY (391 transitions, never seen in training):
+
+| model | acc@1 | acc@3 | unseen acc@1 |
+|---|---:|---:|---:|
+| type_markov | 0.164 | 0.527 | 0.058 |
+| graph_neural | 0.166 | 0.315 | 0.009 |
+| semantic_transfer | 0.192 | 0.389 | 0.102 |
+
+Compare semantic_transfer trained on real data: acc@1 0.506. The generated corpus augments but does NOT replace real usage data — real workflows are dominated by bespoke scripts and personal habits absent from canonical generated pipelines. Domain shift confirmed empirically: generated-data accuracy on real holdout barely exceeds the popularity baseline at acc@1, though acc@3 neighborhoods transfer somewhat (0.39-0.53). The high combined-corpus numbers partly measure generated-style self-consistency; deployment data collection remains irreplaceable.
+
+**Ensemble analysis.** On combined-corpus holdout, graph_neural and semantic_transfer agree on top-1 in 79% of predictions; agreement = 78.9% precision (usable confidence signal). Oracle ensemble (either correct) reaches acc@1 0.757 vs 0.694 best single — +6 points of complementarity headroom exists.
+
+**Context-aware scoring negative result.** Naive boost from mean similarity to other nodes in the workflow initially appeared to give +18 acc@1 points — but that was label leakage (the true target's type was itself part of the context). Corrected for leakage (target excluded, deployment-realistic), the boost HURTS acc@1 (0.506 → 0.392). Workflows are too heterogeneous for mean-similarity context; same popularity-collapse failure mode as source expansion. Documented as a cautionary example of evaluation hygiene.
+
+**AST extraction (`src/runbook_rec/ast_features.py`).** Proper AST parsing replaces regex extraction: 196/196 scripts parse; 78/196 yield inferred output dtypes from write operations. Input dtypes are NOT recoverable from code alone (0/196) because input paths arrive via runtime parameter bindings — they must be mined from runbook param values instead.
