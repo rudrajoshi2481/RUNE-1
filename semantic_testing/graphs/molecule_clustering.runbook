@@ -1,0 +1,357 @@
+{
+  "format": "sorcery-runbook",
+  "format_version": 2,
+  "id": "semantic_molecule_clustering_probe",
+  "name": "Semantic molecule clustering probe",
+  "meta": {
+    "created": "2026-11-29T00:00:00.000Z",
+    "modified": "2026-11-29T00:00:00.000Z",
+    "author": "semantic-lab",
+    "tags": [
+      "semantic-probe",
+      "dummy"
+    ]
+  },
+  "ports": "typed",
+  "nodes": [
+    {
+      "id": "n0",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Read Molecule Library",
+      "origin": "custom:semantic_chem_read_molecules",
+      "params": {
+        "code": "def run_chem_read_molecules(*args, **kwargs):\n    return {'result': None}\n",
+        "function_name": "run_chem_read_molecules"
+      },
+      "semantic": {
+        "purpose": "Parses a molecule library file into normalized chemical molecule records.",
+        "when_to_use": "Use at the start of a cheminformatics workflow when molecular structures or SMILES records must be loaded before similarity search, clustering, descriptor calculation, or visualization.",
+        "when_not_to_use": "Do not use for image data, plain tables, documents, or sequencing reads.",
+        "workflow_role": "reader",
+        "domain_tags": [
+          "cheminformatics",
+          "molecules",
+          "input"
+        ],
+        "parameters": [
+          {
+            "name": "format",
+            "dtype": "string",
+            "meaning": "Molecule file format such as SMILES or SDF.",
+            "default": "smiles"
+          }
+        ]
+      },
+      "in": [
+        {
+          "id": "library_path",
+          "name": "library_path",
+          "dtype": "file",
+          "role": "param",
+          "required": true,
+          "description": "Path to a molecule library file containing SMILES or molecular structures."
+        }
+      ],
+      "out": [
+        {
+          "id": "molecules",
+          "name": "molecules",
+          "dtype": "list",
+          "role": "data",
+          "required": false,
+          "description": "Normalized chemical molecule records parsed from the molecular library."
+        }
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "n1",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Compute Molecular Similarity",
+      "origin": "custom:semantic_chem_compute_similarity",
+      "params": {
+        "code": "def run_chem_compute_similarity(*args, **kwargs):\n    return {'result': None}\n",
+        "function_name": "run_chem_compute_similarity"
+      },
+      "semantic": {
+        "purpose": "Compares chemical molecules using molecular fingerprints and assigns similarity scores.",
+        "when_to_use": "Use after molecules are loaded when the user wants to compare compounds, find similar molecules, rank nearest neighbors, or prepare molecules for similarity-based clustering.",
+        "when_not_to_use": "Do not use for generic rows, images, text documents, or DNA sequences.",
+        "workflow_role": "analysis",
+        "domain_tags": [
+          "cheminformatics",
+          "similarity",
+          "fingerprints"
+        ],
+        "parameters": [
+          {
+            "name": "threshold",
+            "dtype": "float",
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "default": 0.4
+          },
+          {
+            "name": "fingerprint_radius",
+            "dtype": "int",
+            "meaning": "Radius of the circular molecular fingerprint used for chemical comparison.",
+            "default": 2
+          }
+        ]
+      },
+      "in": [
+        {
+          "id": "molecules",
+          "name": "molecules",
+          "dtype": "list",
+          "role": "data",
+          "required": true,
+          "description": "Library of chemical molecule records to compare."
+        },
+        {
+          "id": "query_molecule",
+          "name": "query_molecule",
+          "dtype": "string",
+          "role": "param",
+          "required": false,
+          "description": "Optional reference molecule used as the similarity query."
+        }
+      ],
+      "out": [
+        {
+          "id": "ranked_molecules",
+          "name": "ranked_molecules",
+          "dtype": "list",
+          "role": "data",
+          "required": false,
+          "description": "Molecule records annotated and ordered by chemical similarity scores."
+        },
+        {
+          "id": "similarity_scores",
+          "name": "similarity_scores",
+          "dtype": "list",
+          "role": "data",
+          "required": false,
+          "description": "Numeric chemical similarity score for every compared molecule."
+        }
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "n2",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Cluster Similar Molecules",
+      "origin": "custom:semantic_chem_cluster_molecules",
+      "params": {
+        "code": "def run_chem_cluster_molecules(*args, **kwargs):\n    return {'result': None}\n",
+        "function_name": "run_chem_cluster_molecules"
+      },
+      "semantic": {
+        "purpose": "Groups chemically similar molecules into clusters using similarity scores or molecular fingerprints.",
+        "when_to_use": "Use after molecular similarity or descriptors are available when the user wants to group, deduplicate, or organize molecules by chemical similarity.",
+        "when_not_to_use": "Do not use to cluster image pixels, text passages, sequencing reads, or unrelated table rows.",
+        "workflow_role": "clustering",
+        "domain_tags": [
+          "cheminformatics",
+          "clustering",
+          "similarity"
+        ],
+        "parameters": [
+          {
+            "name": "min_cluster_size",
+            "dtype": "int",
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "default": 2
+          },
+          {
+            "name": "linkage",
+            "dtype": "string",
+            "meaning": "Cluster linkage rule used to merge similar chemical groups.",
+            "default": "average"
+          }
+        ]
+      },
+      "in": [
+        {
+          "id": "molecules_to_group",
+          "name": "molecules_to_group",
+          "dtype": "list",
+          "role": "data",
+          "required": true,
+          "description": "Candidate chemical molecules carrying similarity information that should be grouped into clusters."
+        }
+      ],
+      "out": [
+        {
+          "id": "molecule_clusters",
+          "name": "molecule_clusters",
+          "dtype": "list",
+          "role": "data",
+          "required": false,
+          "description": "Groups of chemically similar molecules produced by clustering."
+        }
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "n3",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Visualize Molecular Clusters",
+      "origin": "custom:semantic_chem_visualize_clusters",
+      "params": {
+        "code": "def run_chem_visualize_clusters(*args, **kwargs):\n    return {'result': None}\n",
+        "function_name": "run_chem_visualize_clusters"
+      },
+      "semantic": {
+        "purpose": "Creates a visual figure showing groups of clustered chemical molecules.",
+        "when_to_use": "Use after molecule clustering when the user wants a plot, figure, grid, or visual summary of chemical clusters.",
+        "when_not_to_use": "Do not use before clustering exists or for resizing raw images.",
+        "workflow_role": "visualization",
+        "domain_tags": [
+          "cheminformatics",
+          "visualization",
+          "clusters"
+        ],
+        "parameters": [
+          {
+            "name": "max_clusters",
+            "dtype": "int",
+            "meaning": "Maximum number of molecular clusters shown in the figure.",
+            "default": 12
+          }
+        ]
+      },
+      "in": [
+        {
+          "id": "molecule_clusters",
+          "name": "molecule_clusters",
+          "dtype": "list",
+          "role": "data",
+          "required": true,
+          "description": "Groups of chemically similar molecules to display in a visual figure."
+        }
+      ],
+      "out": [
+        {
+          "id": "cluster_figure",
+          "name": "cluster_figure",
+          "dtype": "file",
+          "role": "data",
+          "required": false,
+          "description": "Image or figure file visualizing the molecular clusters."
+        }
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": "n4",
+      "kind": "script",
+      "ref": "sys:script:python",
+      "label": "Export Cluster Report",
+      "origin": "custom:semantic_chem_export_report",
+      "params": {
+        "code": "def run_chem_export_report(*args, **kwargs):\n    return {'result': None}\n",
+        "function_name": "run_chem_export_report"
+      },
+      "semantic": {
+        "purpose": "Writes the final molecular clustering figure and summary into a report file.",
+        "when_to_use": "Use at the end of a molecular clustering workflow when the user wants to save, export, or share the final result.",
+        "when_not_to_use": "Do not use as an analysis step before results exist.",
+        "workflow_role": "writer",
+        "domain_tags": [
+          "cheminformatics",
+          "export",
+          "report"
+        ],
+        "parameters": [
+          {
+            "name": "report_format",
+            "dtype": "string",
+            "meaning": "File format used for the exported report.",
+            "default": "html"
+          }
+        ]
+      },
+      "in": [
+        {
+          "id": "cluster_figure",
+          "name": "cluster_figure",
+          "dtype": "file",
+          "role": "data",
+          "required": true,
+          "description": "Figure file showing molecular clusters that should be included in the report."
+        },
+        {
+          "id": "output_path",
+          "name": "output_path",
+          "dtype": "string",
+          "role": "sink",
+          "required": true,
+          "description": "Destination path where the report file should be written."
+        }
+      ],
+      "out": [
+        {
+          "id": "report_file",
+          "name": "report_file",
+          "dtype": "file",
+          "role": "data",
+          "required": false,
+          "description": "Final exported molecular clustering report file."
+        }
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "from": "n0.molecules",
+      "to": "n1.molecules"
+    },
+    {
+      "id": "e1",
+      "from": "n1.ranked_molecules",
+      "to": "n2.molecules_to_group"
+    },
+    {
+      "id": "e2",
+      "from": "n2.molecule_clusters",
+      "to": "n3.molecule_clusters"
+    },
+    {
+      "id": "e3",
+      "from": "n3.cluster_figure",
+      "to": "n4.cluster_figure"
+    }
+  ],
+  "view": {
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1
+  },
+  "schema_hints": {
+    "execution_mode": "dag",
+    "semantic_only": true
+  }
+}

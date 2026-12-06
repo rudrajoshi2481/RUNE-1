@@ -1,0 +1,168 @@
+{
+  "node_queries": [
+    {
+      "query": "load a molecule library before chemical analysis",
+      "expected": "chem.read_molecules"
+    },
+    {
+      "query": "compare compounds using molecular fingerprints and similarity scores",
+      "expected": "chem.compute_similarity"
+    },
+    {
+      "query": "group chemically similar molecules into clusters",
+      "expected": "chem.cluster_molecules"
+    },
+    {
+      "query": "calculate physicochemical properties for molecules",
+      "expected": "chem.calculate_descriptors"
+    },
+    {
+      "query": "draw a visual figure of molecule clusters",
+      "expected": "chem.visualize_clusters"
+    },
+    {
+      "query": "save and share the final molecular clustering report",
+      "expected": "chem.export_report"
+    },
+    {
+      "query": "make an image fit a smaller pixel size",
+      "expected": "image.resize_image"
+    },
+    {
+      "query": "remove grain and visual noise from an image",
+      "expected": "image.denoise_image"
+    },
+    {
+      "query": "merge two tables using a shared key column",
+      "expected": "table.join_tables"
+    },
+    {
+      "query": "align DNA sequencing reads to a reference genome",
+      "expected": "genomics.align_sequences"
+    },
+    {
+      "query": "write a concise summary of a long document",
+      "expected": "text.summarize_document"
+    }
+  ],
+  "parameter_queries": [
+    {
+      "query": "minimum chemical similarity cutoff",
+      "expected_node": "chem.compute_similarity",
+      "expected": "threshold"
+    },
+    {
+      "query": "radius of circular molecular fingerprint",
+      "expected_node": "chem.compute_similarity",
+      "expected": "fingerprint_radius"
+    },
+    {
+      "query": "smallest allowed chemical cluster size",
+      "expected_node": "chem.cluster_molecules",
+      "expected": "min_cluster_size"
+    },
+    {
+      "query": "maximum number of molecular clusters shown in the figure",
+      "expected_node": "chem.visualize_clusters",
+      "expected": "max_clusters"
+    },
+    {
+      "query": "output image width in pixels",
+      "expected_node": "image.resize_image",
+      "expected": "width"
+    },
+    {
+      "query": "shared column used to match table rows",
+      "expected_node": "table.join_tables",
+      "expected": "join_key"
+    },
+    {
+      "query": "CPU threads for sequence alignment",
+      "expected_node": "genomics.align_sequences",
+      "expected": "threads"
+    }
+  ],
+  "hard_node_queries": [
+    {
+      "query": "bring compound structures in from disk before analysis",
+      "expected": "chem.read_molecules"
+    },
+    {
+      "query": "score how alike the compounds are",
+      "expected": "chem.compute_similarity"
+    },
+    {
+      "query": "put look-alike compounds into buckets",
+      "expected": "chem.cluster_molecules"
+    },
+    {
+      "query": "measure chemical properties such as polarity and size",
+      "expected": "chem.calculate_descriptors"
+    },
+    {
+      "query": "show the grouped compounds as a picture",
+      "expected": "chem.visualize_clusters"
+    },
+    {
+      "query": "save the final chemistry summary for sharing",
+      "expected": "chem.export_report"
+    },
+    {
+      "query": "shrink a photograph",
+      "expected": "image.resize_image"
+    },
+    {
+      "query": "clean up a grainy photograph",
+      "expected": "image.denoise_image"
+    },
+    {
+      "query": "combine spreadsheet rows with matching identifiers",
+      "expected": "table.join_tables"
+    },
+    {
+      "query": "map short genetic fragments onto the reference",
+      "expected": "genomics.align_sequences"
+    },
+    {
+      "query": "condense a long article into a short brief",
+      "expected": "text.summarize_document"
+    }
+  ],
+  "hard_parameter_queries": [
+    {
+      "query": "lowest fingerprint match value to keep",
+      "expected_node": "chem.compute_similarity",
+      "expected": "threshold"
+    },
+    {
+      "query": "circular fingerprint neighborhood size",
+      "expected_node": "chem.compute_similarity",
+      "expected": "fingerprint_radius"
+    },
+    {
+      "query": "minimum compounds per group",
+      "expected_node": "chem.cluster_molecules",
+      "expected": "min_cluster_size"
+    },
+    {
+      "query": "limit the number of groups drawn in the picture",
+      "expected_node": "chem.visualize_clusters",
+      "expected": "max_clusters"
+    },
+    {
+      "query": "horizontal photo size",
+      "expected_node": "image.resize_image",
+      "expected": "width"
+    },
+    {
+      "query": "column used to match rows",
+      "expected_node": "table.join_tables",
+      "expected": "join_key"
+    },
+    {
+      "query": "parallel workers for genome mapping",
+      "expected_node": "genomics.align_sequences",
+      "expected": "threads"
+    }
+  ]
+}

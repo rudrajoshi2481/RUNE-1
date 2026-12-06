@@ -1,0 +1,101 @@
+{
+  "name": "semantic_molecule_clustering_probe",
+  "intent": "Load molecules, compare chemical similarity, cluster similar molecules, visualize the clusters, and export a report.",
+  "steps": [
+    {
+      "node": "chem.read_molecules"
+    },
+    {
+      "node": "chem.compute_similarity",
+      "query": "compare the loaded molecules by chemical similarity"
+    },
+    {
+      "node": "chem.cluster_molecules",
+      "query": "group the scored molecules by chemical similarity"
+    },
+    {
+      "node": "chem.visualize_clusters",
+      "query": "visualize the resulting molecular clusters"
+    },
+    {
+      "node": "chem.export_report",
+      "query": "export the final clustering report"
+    }
+  ],
+  "edges": [
+    {
+      "source": "chem.read_molecules",
+      "source_port": "molecules",
+      "target": "chem.compute_similarity",
+      "target_port": "molecules",
+      "query": "compare the loaded molecules by chemical similarity"
+    },
+    {
+      "source": "chem.compute_similarity",
+      "source_port": "ranked_molecules",
+      "target": "chem.cluster_molecules",
+      "target_port": "molecules_to_group",
+      "query": "group the scored molecules by chemical similarity"
+    },
+    {
+      "source": "chem.cluster_molecules",
+      "source_port": "molecule_clusters",
+      "target": "chem.visualize_clusters",
+      "target_port": "molecule_clusters",
+      "query": "visualize the resulting molecular clusters"
+    },
+    {
+      "source": "chem.visualize_clusters",
+      "source_port": "cluster_figure",
+      "target": "chem.export_report",
+      "target_port": "cluster_figure",
+      "query": "export the final clustering report"
+    }
+  ],
+  "negative_pairs": [
+    {
+      "source": "image.resize_image",
+      "source_port": "resized_pixels",
+      "target": "chem.cluster_molecules",
+      "target_port": "molecules_to_group"
+    },
+    {
+      "source": "table.join_tables",
+      "source_port": "joined_rows",
+      "target": "chem.compute_similarity",
+      "target_port": "molecules"
+    },
+    {
+      "source": "genomics.align_sequences",
+      "source_port": "aligned_reads",
+      "target": "chem.visualize_clusters",
+      "target_port": "molecule_clusters"
+    }
+  ],
+  "hard_negative_pairs": [
+    {
+      "source": "chem.read_molecules",
+      "source_port": "molecules",
+      "target": "chem.cluster_molecules",
+      "target_port": "molecules_to_group",
+      "reason": "skips similarity scoring prerequisite",
+      "reference_source": "chem.compute_similarity"
+    },
+    {
+      "source": "chem.read_molecules",
+      "source_port": "molecules",
+      "target": "chem.visualize_clusters",
+      "target_port": "molecule_clusters",
+      "reason": "raw molecules are not cluster groups",
+      "reference_source": "chem.cluster_molecules"
+    },
+    {
+      "source": "chem.compute_similarity",
+      "source_port": "ranked_molecules",
+      "target": "chem.visualize_clusters",
+      "target_port": "molecule_clusters",
+      "reason": "ranked molecules are not cluster groups",
+      "reference_source": "chem.cluster_molecules"
+    }
+  ]
+}

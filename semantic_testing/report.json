@@ -1,0 +1,2071 @@
+{
+  "hard_node_queries": {
+    "label": {
+      "accuracy_at_1": 0.8181818181818182,
+      "accuracy_at_3": 0.9090909090909091,
+      "examples": 11,
+      "mrr": 0.8598484848484849,
+      "predictions": [
+        {
+          "correct_top1": false,
+          "correct_top3": true,
+          "expected": "chem.read_molecules",
+          "query": "bring compound structures in from disk before analysis",
+          "rank": 3,
+          "reciprocal_rank": 0.3333333333333333,
+          "top3": [
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.31417393684387207,
+              "score": 0.657086968421936
+            },
+            {
+              "label": "Generate Molecular Conformers",
+              "node": "chem.generate_conformers",
+              "raw_cosine": 0.3116030693054199,
+              "score": 0.65580153465271
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.3104162812232971,
+              "score": 0.6552081406116486
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.compute_similarity",
+          "query": "score how alike the compounds are",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.46823617815971375,
+              "score": 0.7341180890798569
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.4354303181171417,
+              "score": 0.7177151590585709
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.4093673825263977,
+              "score": 0.7046836912631989
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.cluster_molecules",
+          "query": "put look-alike compounds into buckets",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.4452856183052063,
+              "score": 0.7226428091526031
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.38641688227653503,
+              "score": 0.6932084411382675
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.3368913531303406,
+              "score": 0.6684456765651703
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.calculate_descriptors",
+          "query": "measure chemical properties such as polarity and size",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.38617241382598877,
+              "score": 0.6930862069129944
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.34810537099838257,
+              "score": 0.6740526854991913
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.32565200328826904,
+              "score": 0.6628260016441345
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.visualize_clusters",
+          "query": "show the grouped compounds as a picture",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.5194854140281677,
+              "score": 0.7597427070140839
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.4677067995071411,
+              "score": 0.7338533997535706
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.43626970052719116,
+              "score": 0.7181348502635956
+            }
+          ]
+        },
+        {
+          "correct_top1": false,
+          "correct_top3": false,
+          "expected": "chem.export_report",
+          "query": "save the final chemistry summary for sharing",
+          "rank": 8,
+          "reciprocal_rank": 0.125,
+          "top3": [
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.47929584980010986,
+              "score": 0.7396479249000549
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.35113903880119324,
+              "score": 0.6755695194005966
+            },
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.34642380475997925,
+              "score": 0.6732119023799896
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "image.resize_image",
+          "query": "shrink a photograph",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Resize Image",
+              "node": "image.resize_image",
+              "raw_cosine": 0.6015323400497437,
+              "score": 0.8007661700248718
+            },
+            {
+              "label": "Denoise Image",
+              "node": "image.denoise_image",
+              "raw_cosine": 0.40409883856773376,
+              "score": 0.7020494192838669
+            },
+            {
+              "label": "Summarize Document",
+              "node": "text.summarize_document",
+              "raw_cosine": 0.10961734503507614,
+              "score": 0.5548086725175381
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "image.denoise_image",
+          "query": "clean up a grainy photograph",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Denoise Image",
+              "node": "image.denoise_image",
+              "raw_cosine": 0.5724151134490967,
+              "score": 0.7862075567245483
+            },
+            {
+              "label": "Resize Image",
+              "node": "image.resize_image",
+              "raw_cosine": 0.2719465494155884,
+              "score": 0.6359732747077942
+            },
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.1768421083688736,
+              "score": 0.5884210541844368
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "table.join_tables",
+          "query": "combine spreadsheet rows with matching identifiers",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Join Tables",
+              "node": "table.join_tables",
+              "raw_cosine": 0.3949243128299713,
+              "score": 0.6974621564149857
+            },
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.20465010404586792,
+              "score": 0.602325052022934
+            },
+            {
+              "label": "Summarize Document",
+              "node": "text.summarize_document",
+              "raw_cosine": 0.20303791761398315,
+              "score": 0.6015189588069916
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "genomics.align_sequences",
+          "query": "map short genetic fragments onto the reference",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.39015263319015503,
+              "score": 0.6950763165950775
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.36893904209136963,
+              "score": 0.6844695210456848
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.34964823722839355,
+              "score": 0.6748241186141968
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "text.summarize_document",
+          "query": "condense a long article into a short brief",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Summarize Document",
+              "node": "text.summarize_document",
+              "raw_cosine": 0.44259732961654663,
+              "score": 0.7212986648082733
+            },
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.20405060052871704,
+              "score": 0.6020253002643585
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.11774187535047531,
+              "score": 0.5588709376752377
+            }
+          ]
+        }
+      ]
+    },
+    "rich": {
+      "accuracy_at_1": 0.9090909090909091,
+      "accuracy_at_3": 1.0,
+      "examples": 11,
+      "mrr": 0.9545454545454546,
+      "predictions": [
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.read_molecules",
+          "query": "bring compound structures in from disk before analysis",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.3488413095474243,
+              "score": 0.6744206547737122
+            },
+            {
+              "label": "Generate Molecular Conformers",
+              "node": "chem.generate_conformers",
+              "raw_cosine": 0.315966933965683,
+              "score": 0.6579834669828415
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.31206727027893066,
+              "score": 0.6560336351394653
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.compute_similarity",
+          "query": "score how alike the compounds are",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.4676585793495178,
+              "score": 0.7338292896747589
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.397920697927475,
+              "score": 0.6989603489637375
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.3902514576911926,
+              "score": 0.6951257288455963
+            }
+          ]
+        },
+        {
+          "correct_top1": false,
+          "correct_top3": true,
+          "expected": "chem.cluster_molecules",
+          "query": "put look-alike compounds into buckets",
+          "rank": 2,
+          "reciprocal_rank": 0.5,
+          "top3": [
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.4396149814128876,
+              "score": 0.7198074907064438
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.4262290596961975,
+              "score": 0.7131145298480988
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.38694870471954346,
+              "score": 0.6934743523597717
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.calculate_descriptors",
+          "query": "measure chemical properties such as polarity and size",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.4936813712120056,
+              "score": 0.7468406856060028
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.40870293974876404,
+              "score": 0.704351469874382
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.34573546051979065,
+              "score": 0.6728677302598953
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.visualize_clusters",
+          "query": "show the grouped compounds as a picture",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.5433234572410583,
+              "score": 0.7716617286205292
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.4315589666366577,
+              "score": 0.7157794833183289
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.4026339054107666,
+              "score": 0.7013169527053833
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.export_report",
+          "query": "save the final chemistry summary for sharing",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Export Cluster Report",
+              "node": "chem.export_report",
+              "raw_cosine": 0.39804208278656006,
+              "score": 0.69902104139328
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.37566226720809937,
+              "score": 0.6878311336040497
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.3682705760002136,
+              "score": 0.6841352880001068
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "image.resize_image",
+          "query": "shrink a photograph",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Resize Image",
+              "node": "image.resize_image",
+              "raw_cosine": 0.40658921003341675,
+              "score": 0.7032946050167084
+            },
+            {
+              "label": "Denoise Image",
+              "node": "image.denoise_image",
+              "raw_cosine": 0.2703029215335846,
+              "score": 0.6351514607667923
+            },
+            {
+              "label": "Summarize Document",
+              "node": "text.summarize_document",
+              "raw_cosine": 0.06214054673910141,
+              "score": 0.5310702733695507
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "image.denoise_image",
+          "query": "clean up a grainy photograph",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Denoise Image",
+              "node": "image.denoise_image",
+              "raw_cosine": 0.45160338282585144,
+              "score": 0.7258016914129257
+            },
+            {
+              "label": "Resize Image",
+              "node": "image.resize_image",
+              "raw_cosine": 0.1300254613161087,
+              "score": 0.5650127306580544
+            },
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.1269170194864273,
+              "score": 0.5634585097432137
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "table.join_tables",
+          "query": "combine spreadsheet rows with matching identifiers",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Join Tables",
+              "node": "table.join_tables",
+              "raw_cosine": 0.48637622594833374,
+              "score": 0.7431881129741669
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.21154361963272095,
+              "score": 0.6057718098163605
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.16717025637626648,
+              "score": 0.5835851281881332
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "genomics.align_sequences",
+          "query": "map short genetic fragments onto the reference",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.396199107170105,
+              "score": 0.6980995535850525
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.28759801387786865,
+              "score": 0.6437990069389343
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.2703928053379059,
+              "score": 0.6351964026689529
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "text.summarize_document",
+          "query": "condense a long article into a short brief",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Summarize Document",
+              "node": "text.summarize_document",
+              "raw_cosine": 0.3293989896774292,
+              "score": 0.6646994948387146
+            },
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.12995338439941406,
+              "score": 0.564976692199707
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.09893997758626938,
+              "score": 0.5494699887931347
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "hard_parameter_queries": {
+    "accuracy_at_1": 0.8571428571428571,
+    "accuracy_at_3": 1.0,
+    "examples": 7,
+    "mrr": 0.9285714285714286,
+    "predictions": [
+      {
+        "correct_top1": false,
+        "correct_top3": true,
+        "expected": "threshold",
+        "expected_node": "chem.compute_similarity",
+        "query": "lowest fingerprint match value to keep",
+        "rank": 2,
+        "reciprocal_rank": 0.5,
+        "top3": [
+          {
+            "meaning": "Radius of the circular molecular fingerprint used for chemical comparison.",
+            "node": "chem.compute_similarity",
+            "parameter": "fingerprint_radius",
+            "raw_cosine": 0.41263991594314575,
+            "score": 0.7063199579715729
+          },
+          {
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "node": "chem.compute_similarity",
+            "parameter": "threshold",
+            "raw_cosine": 0.35298094153404236,
+            "score": 0.6764904707670212
+          },
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.2846474051475525,
+            "score": 0.6423237025737762
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "fingerprint_radius",
+        "expected_node": "chem.compute_similarity",
+        "query": "circular fingerprint neighborhood size",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Radius of the circular molecular fingerprint used for chemical comparison.",
+            "node": "chem.compute_similarity",
+            "parameter": "fingerprint_radius",
+            "raw_cosine": 0.45440709590911865,
+            "score": 0.7272035479545593
+          },
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.27708858251571655,
+            "score": 0.6385442912578583
+          },
+          {
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "node": "chem.compute_similarity",
+            "parameter": "threshold",
+            "raw_cosine": 0.25056809186935425,
+            "score": 0.6252840459346771
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "min_cluster_size",
+        "expected_node": "chem.cluster_molecules",
+        "query": "minimum compounds per group",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.46797189116477966,
+            "score": 0.7339859455823898
+          },
+          {
+            "meaning": "Maximum number of molecular clusters shown in the figure.",
+            "node": "chem.visualize_clusters",
+            "parameter": "max_clusters",
+            "raw_cosine": 0.32787033915519714,
+            "score": 0.6639351695775986
+          },
+          {
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "node": "chem.compute_similarity",
+            "parameter": "threshold",
+            "raw_cosine": 0.32121577858924866,
+            "score": 0.6606078892946243
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "max_clusters",
+        "expected_node": "chem.visualize_clusters",
+        "query": "limit the number of groups drawn in the picture",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Maximum number of molecular clusters shown in the figure.",
+            "node": "chem.visualize_clusters",
+            "parameter": "max_clusters",
+            "raw_cosine": 0.41913682222366333,
+            "score": 0.7095684111118317
+          },
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.22852358222007751,
+            "score": 0.6142617911100388
+          },
+          {
+            "meaning": "Maximum number of conformers generated for each molecule.",
+            "node": "chem.generate_conformers",
+            "parameter": "max_conformers",
+            "raw_cosine": 0.17576971650123596,
+            "score": 0.587884858250618
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "width",
+        "expected_node": "image.resize_image",
+        "query": "horizontal photo size",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Output image width in pixels.",
+            "node": "image.resize_image",
+            "parameter": "width",
+            "raw_cosine": 0.4580014944076538,
+            "score": 0.7290007472038269
+          },
+          {
+            "meaning": "Output image height in pixels.",
+            "node": "image.resize_image",
+            "parameter": "height",
+            "raw_cosine": 0.42998912930488586,
+            "score": 0.7149945646524429
+          },
+          {
+            "meaning": "Strength of image noise removal.",
+            "node": "image.denoise_image",
+            "parameter": "strength",
+            "raw_cosine": 0.21081538498401642,
+            "score": 0.6054076924920082
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "join_key",
+        "expected_node": "table.join_tables",
+        "query": "column used to match rows",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Shared column name used to match rows between tables.",
+            "node": "table.join_tables",
+            "parameter": "join_key",
+            "raw_cosine": 0.3310362696647644,
+            "score": 0.6655181348323822
+          },
+          {
+            "meaning": "Radius of the circular molecular fingerprint used for chemical comparison.",
+            "node": "chem.compute_similarity",
+            "parameter": "fingerprint_radius",
+            "raw_cosine": 0.252815306186676,
+            "score": 0.626407653093338
+          },
+          {
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "node": "chem.compute_similarity",
+            "parameter": "threshold",
+            "raw_cosine": 0.24609807133674622,
+            "score": 0.6230490356683731
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "threads",
+        "expected_node": "genomics.align_sequences",
+        "query": "parallel workers for genome mapping",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Number of CPU threads used for sequence alignment.",
+            "node": "genomics.align_sequences",
+            "parameter": "threads",
+            "raw_cosine": 0.5207391977310181,
+            "score": 0.760369598865509
+          },
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.2817176580429077,
+            "score": 0.6408588290214539
+          },
+          {
+            "meaning": "Cluster linkage rule used to merge similar chemical groups.",
+            "node": "chem.cluster_molecules",
+            "parameter": "linkage",
+            "raw_cosine": 0.27266544103622437,
+            "score": 0.6363327205181122
+          }
+        ]
+      }
+    ]
+  },
+  "node_queries": {
+    "label": {
+      "accuracy_at_1": 0.8181818181818182,
+      "accuracy_at_3": 1.0,
+      "examples": 11,
+      "mrr": 0.893939393939394,
+      "predictions": [
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.read_molecules",
+          "query": "load a molecule library before chemical analysis",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.7282561659812927,
+              "score": 0.8641280829906464
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.5310500860214233,
+              "score": 0.7655250430107117
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.43054768443107605,
+              "score": 0.715273842215538
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.compute_similarity",
+          "query": "compare compounds using molecular fingerprints and similarity scores",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.6659850478172302,
+              "score": 0.8329925239086151
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.5891516804695129,
+              "score": 0.7945758402347565
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.5480326414108276,
+              "score": 0.7740163207054138
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.cluster_molecules",
+          "query": "group chemically similar molecules into clusters",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.8870823383331299,
+              "score": 0.9435411691665649
+            },
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.688711404800415,
+              "score": 0.8443557024002075
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.5846912860870361,
+              "score": 0.7923456430435181
+            }
+          ]
+        },
+        {
+          "correct_top1": false,
+          "correct_top3": true,
+          "expected": "chem.calculate_descriptors",
+          "query": "calculate physicochemical properties for molecules",
+          "rank": 2,
+          "reciprocal_rank": 0.5,
+          "top3": [
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.5819255113601685,
+              "score": 0.7909627556800842
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.5751951932907104,
+              "score": 0.7875975966453552
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.5323776602745056,
+              "score": 0.7661888301372528
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.visualize_clusters",
+          "query": "draw a visual figure of molecule clusters",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.9158872365951538,
+              "score": 0.9579436182975769
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.6820306777954102,
+              "score": 0.8410153388977051
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.5396723747253418,
+              "score": 0.7698361873626709
+            }
+          ]
+        },
+        {
+          "correct_top1": false,
+          "correct_top3": true,
+          "expected": "chem.export_report",
+          "query": "save and share the final molecular clustering report",
+          "rank": 3,
+          "reciprocal_rank": 0.3333333333333333,
+          "top3": [
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.6848807334899902,
+              "score": 0.8424403667449951
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.6346538662910461,
+              "score": 0.8173269331455231
+            },
+            {
+              "label": "Export Cluster Report",
+              "node": "chem.export_report",
+              "raw_cosine": 0.5359243154525757,
+              "score": 0.7679621577262878
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "image.resize_image",
+          "query": "make an image fit a smaller pixel size",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Resize Image",
+              "node": "image.resize_image",
+              "raw_cosine": 0.6402326822280884,
+              "score": 0.8201163411140442
+            },
+            {
+              "label": "Denoise Image",
+              "node": "image.denoise_image",
+              "raw_cosine": 0.40096646547317505,
+              "score": 0.7004832327365875
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.1159387081861496,
+              "score": 0.5579693540930748
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "image.denoise_image",
+          "query": "remove grain and visual noise from an image",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Denoise Image",
+              "node": "image.denoise_image",
+              "raw_cosine": 0.5872747898101807,
+              "score": 0.7936373949050903
+            },
+            {
+              "label": "Resize Image",
+              "node": "image.resize_image",
+              "raw_cosine": 0.27012747526168823,
+              "score": 0.6350637376308441
+            },
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.15357759594917297,
+              "score": 0.5767887979745865
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "table.join_tables",
+          "query": "merge two tables using a shared key column",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Join Tables",
+              "node": "table.join_tables",
+              "raw_cosine": 0.5747115612030029,
+              "score": 0.7873557806015015
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.1887582689523697,
+              "score": 0.5943791344761848
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.1253182739019394,
+              "score": 0.5626591369509697
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "genomics.align_sequences",
+          "query": "align DNA sequencing reads to a reference genome",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.8462395668029785,
+              "score": 0.9231197834014893
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.3300597667694092,
+              "score": 0.6650298833847046
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.2861335575580597,
+              "score": 0.6430667787790298
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "text.summarize_document",
+          "query": "write a concise summary of a long document",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Summarize Document",
+              "node": "text.summarize_document",
+              "raw_cosine": 0.7438119649887085,
+              "score": 0.8719059824943542
+            },
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.29866883158683777,
+              "score": 0.6493344157934189
+            },
+            {
+              "label": "Export Cluster Report",
+              "node": "chem.export_report",
+              "raw_cosine": 0.18563443422317505,
+              "score": 0.5928172171115875
+            }
+          ]
+        }
+      ]
+    },
+    "rich": {
+      "accuracy_at_1": 1.0,
+      "accuracy_at_3": 1.0,
+      "examples": 11,
+      "mrr": 1.0,
+      "predictions": [
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.read_molecules",
+          "query": "load a molecule library before chemical analysis",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.6968860626220703,
+              "score": 0.8484430313110352
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.5539001226425171,
+              "score": 0.7769500613212585
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.520287036895752,
+              "score": 0.760143518447876
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.compute_similarity",
+          "query": "compare compounds using molecular fingerprints and similarity scores",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.8178392648696899,
+              "score": 0.908919632434845
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.6240075826644897,
+              "score": 0.8120037913322449
+            },
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.6202889084815979,
+              "score": 0.810144454240799
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.cluster_molecules",
+          "query": "group chemically similar molecules into clusters",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.8069119453430176,
+              "score": 0.9034559726715088
+            },
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.6910375356674194,
+              "score": 0.8455187678337097
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.6125832796096802,
+              "score": 0.8062916398048401
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.calculate_descriptors",
+          "query": "calculate physicochemical properties for molecules",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Calculate Molecular Descriptors",
+              "node": "chem.calculate_descriptors",
+              "raw_cosine": 0.6437191963195801,
+              "score": 0.82185959815979
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.4698801040649414,
+              "score": 0.7349400520324707
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.4465172588825226,
+              "score": 0.7232586294412613
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.visualize_clusters",
+          "query": "draw a visual figure of molecule clusters",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.8471271991729736,
+              "score": 0.9235635995864868
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.5349839925765991,
+              "score": 0.7674919962882996
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.48034191131591797,
+              "score": 0.740170955657959
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "chem.export_report",
+          "query": "save and share the final molecular clustering report",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Export Cluster Report",
+              "node": "chem.export_report",
+              "raw_cosine": 0.7211608290672302,
+              "score": 0.8605804145336151
+            },
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.6376082897186279,
+              "score": 0.818804144859314
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.5532797574996948,
+              "score": 0.7766398787498474
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "image.resize_image",
+          "query": "make an image fit a smaller pixel size",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Resize Image",
+              "node": "image.resize_image",
+              "raw_cosine": 0.5439231991767883,
+              "score": 0.7719615995883942
+            },
+            {
+              "label": "Denoise Image",
+              "node": "image.denoise_image",
+              "raw_cosine": 0.33192604780197144,
+              "score": 0.6659630239009857
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.0765211209654808,
+              "score": 0.5382605604827404
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "image.denoise_image",
+          "query": "remove grain and visual noise from an image",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Denoise Image",
+              "node": "image.denoise_image",
+              "raw_cosine": 0.551863968372345,
+              "score": 0.7759319841861725
+            },
+            {
+              "label": "Resize Image",
+              "node": "image.resize_image",
+              "raw_cosine": 0.16977877914905548,
+              "score": 0.5848893895745277
+            },
+            {
+              "label": "Visualize Molecular Clusters",
+              "node": "chem.visualize_clusters",
+              "raw_cosine": 0.12348295748233795,
+              "score": 0.561741478741169
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "table.join_tables",
+          "query": "merge two tables using a shared key column",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Join Tables",
+              "node": "table.join_tables",
+              "raw_cosine": 0.685576856136322,
+              "score": 0.842788428068161
+            },
+            {
+              "label": "Cluster Similar Molecules",
+              "node": "chem.cluster_molecules",
+              "raw_cosine": 0.15483535826206207,
+              "score": 0.577417679131031
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.10951250791549683,
+              "score": 0.5547562539577484
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "genomics.align_sequences",
+          "query": "align DNA sequencing reads to a reference genome",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.7850268483161926,
+              "score": 0.8925134241580963
+            },
+            {
+              "label": "Read Molecule Library",
+              "node": "chem.read_molecules",
+              "raw_cosine": 0.3192676901817322,
+              "score": 0.6596338450908661
+            },
+            {
+              "label": "Compute Molecular Similarity",
+              "node": "chem.compute_similarity",
+              "raw_cosine": 0.2897937595844269,
+              "score": 0.6448968797922134
+            }
+          ]
+        },
+        {
+          "correct_top1": true,
+          "correct_top3": true,
+          "expected": "text.summarize_document",
+          "query": "write a concise summary of a long document",
+          "rank": 1,
+          "reciprocal_rank": 1.0,
+          "top3": [
+            {
+              "label": "Summarize Document",
+              "node": "text.summarize_document",
+              "raw_cosine": 0.6173136234283447,
+              "score": 0.8086568117141724
+            },
+            {
+              "label": "Export Cluster Report",
+              "node": "chem.export_report",
+              "raw_cosine": 0.24700313806533813,
+              "score": 0.6235015690326691
+            },
+            {
+              "label": "Align Sequencing Reads",
+              "node": "genomics.align_sequences",
+              "raw_cosine": 0.21365556120872498,
+              "score": 0.6068277806043625
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "nodes": 12,
+  "parameter_queries": {
+    "accuracy_at_1": 1.0,
+    "accuracy_at_3": 1.0,
+    "examples": 7,
+    "mrr": 1.0,
+    "predictions": [
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "threshold",
+        "expected_node": "chem.compute_similarity",
+        "query": "minimum chemical similarity cutoff",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "node": "chem.compute_similarity",
+            "parameter": "threshold",
+            "raw_cosine": 0.7585552930831909,
+            "score": 0.8792776465415955
+          },
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.6515606641769409,
+            "score": 0.8257803320884705
+          },
+          {
+            "meaning": "Radius of the circular molecular fingerprint used for chemical comparison.",
+            "node": "chem.compute_similarity",
+            "parameter": "fingerprint_radius",
+            "raw_cosine": 0.6150805354118347,
+            "score": 0.8075402677059174
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "fingerprint_radius",
+        "expected_node": "chem.compute_similarity",
+        "query": "radius of circular molecular fingerprint",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Radius of the circular molecular fingerprint used for chemical comparison.",
+            "node": "chem.compute_similarity",
+            "parameter": "fingerprint_radius",
+            "raw_cosine": 0.6549832224845886,
+            "score": 0.8274916112422943
+          },
+          {
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "node": "chem.compute_similarity",
+            "parameter": "threshold",
+            "raw_cosine": 0.45536190271377563,
+            "score": 0.7276809513568878
+          },
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.4419233202934265,
+            "score": 0.7209616601467133
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "min_cluster_size",
+        "expected_node": "chem.cluster_molecules",
+        "query": "smallest allowed chemical cluster size",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.6954365968704224,
+            "score": 0.8477182984352112
+          },
+          {
+            "meaning": "Maximum number of molecular clusters shown in the figure.",
+            "node": "chem.visualize_clusters",
+            "parameter": "max_clusters",
+            "raw_cosine": 0.5807299613952637,
+            "score": 0.7903649806976318
+          },
+          {
+            "meaning": "Cluster linkage rule used to merge similar chemical groups.",
+            "node": "chem.cluster_molecules",
+            "parameter": "linkage",
+            "raw_cosine": 0.5236184597015381,
+            "score": 0.761809229850769
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "max_clusters",
+        "expected_node": "chem.visualize_clusters",
+        "query": "maximum number of molecular clusters shown in the figure",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Maximum number of molecular clusters shown in the figure.",
+            "node": "chem.visualize_clusters",
+            "parameter": "max_clusters",
+            "raw_cosine": 0.8279578685760498,
+            "score": 0.9139789342880249
+          },
+          {
+            "meaning": "Smallest number of molecules allowed in one chemical cluster.",
+            "node": "chem.cluster_molecules",
+            "parameter": "min_cluster_size",
+            "raw_cosine": 0.5986480712890625,
+            "score": 0.7993240356445312
+          },
+          {
+            "meaning": "Maximum number of conformers generated for each molecule.",
+            "node": "chem.generate_conformers",
+            "parameter": "max_conformers",
+            "raw_cosine": 0.46533820033073425,
+            "score": 0.7326691001653671
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "width",
+        "expected_node": "image.resize_image",
+        "query": "output image width in pixels",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Output image width in pixels.",
+            "node": "image.resize_image",
+            "parameter": "width",
+            "raw_cosine": 0.7391585111618042,
+            "score": 0.8695792555809021
+          },
+          {
+            "meaning": "Output image height in pixels.",
+            "node": "image.resize_image",
+            "parameter": "height",
+            "raw_cosine": 0.6601061820983887,
+            "score": 0.8300530910491943
+          },
+          {
+            "meaning": "Strength of image noise removal.",
+            "node": "image.denoise_image",
+            "parameter": "strength",
+            "raw_cosine": 0.3036297857761383,
+            "score": 0.6518148928880692
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "join_key",
+        "expected_node": "table.join_tables",
+        "query": "shared column used to match table rows",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Shared column name used to match rows between tables.",
+            "node": "table.join_tables",
+            "parameter": "join_key",
+            "raw_cosine": 0.5367170572280884,
+            "score": 0.7683585286140442
+          },
+          {
+            "meaning": "Cluster linkage rule used to merge similar chemical groups.",
+            "node": "chem.cluster_molecules",
+            "parameter": "linkage",
+            "raw_cosine": 0.28818458318710327,
+            "score": 0.6440922915935516
+          },
+          {
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "node": "chem.compute_similarity",
+            "parameter": "threshold",
+            "raw_cosine": 0.24326002597808838,
+            "score": 0.6216300129890442
+          }
+        ]
+      },
+      {
+        "correct_top1": true,
+        "correct_top3": true,
+        "expected": "threads",
+        "expected_node": "genomics.align_sequences",
+        "query": "CPU threads for sequence alignment",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "top3": [
+          {
+            "meaning": "Number of CPU threads used for sequence alignment.",
+            "node": "genomics.align_sequences",
+            "parameter": "threads",
+            "raw_cosine": 0.7406693696975708,
+            "score": 0.8703346848487854
+          },
+          {
+            "meaning": "Minimum chemical similarity score required for a molecule to be considered similar.",
+            "node": "chem.compute_similarity",
+            "parameter": "threshold",
+            "raw_cosine": 0.2634946405887604,
+            "score": 0.6317473202943802
+          },
+          {
+            "meaning": "Radius of the circular molecular fingerprint used for chemical comparison.",
+            "node": "chem.compute_similarity",
+            "parameter": "fingerprint_radius",
+            "raw_cosine": 0.25864559412002563,
+            "score": 0.6293227970600128
+          }
+        ]
+      }
+    ]
+  },
+  "workflow_graph": {
+    "accuracy_at_1": 1.0,
+    "accuracy_at_3": 1.0,
+    "examples": 4,
+    "hard_negative_below_positive_mean": 3,
+    "hard_negative_pairs": [
+      {
+        "below_positive_mean": true,
+        "dtype_score": 1.0,
+        "raw_cosine": 0.6580115556716919,
+        "reason": "skips similarity scoring prerequisite",
+        "reference_gap": 0.039893120527267456,
+        "reference_preferred": true,
+        "reference_semantic": 0.8688988983631134,
+        "reference_source": "chem.compute_similarity",
+        "score": 0.880304044485092,
+        "semantic": 0.829005777835846,
+        "source": "chem.read_molecules",
+        "source_port": "molecules",
+        "target": "chem.cluster_molecules",
+        "target_port": "molecules_to_group"
+      },
+      {
+        "below_positive_mean": true,
+        "dtype_score": 1.0,
+        "raw_cosine": 0.5545974969863892,
+        "reason": "raw molecules are not cluster groups",
+        "reference_gap": 0.15090757608413696,
+        "reference_preferred": true,
+        "reference_semantic": 0.9282063245773315,
+        "reference_source": "chem.cluster_molecules",
+        "score": 0.8441091239452361,
+        "semantic": 0.7772987484931946,
+        "source": "chem.read_molecules",
+        "source_port": "molecules",
+        "target": "chem.visualize_clusters",
+        "target_port": "molecule_clusters"
+      },
+      {
+        "below_positive_mean": true,
+        "dtype_score": 1.0,
+        "raw_cosine": 0.6359941363334656,
+        "reason": "ranked molecules are not cluster groups",
+        "reference_gap": 0.11020925641059875,
+        "reference_preferred": true,
+        "reference_semantic": 0.9282063245773315,
+        "reference_source": "chem.cluster_molecules",
+        "score": 0.872597947716713,
+        "semantic": 0.8179970681667328,
+        "source": "chem.compute_similarity",
+        "source_port": "ranked_molecules",
+        "target": "chem.visualize_clusters",
+        "target_port": "molecule_clusters"
+      }
+    ],
+    "hard_negative_reference_gap_mean": 0.1003366510073344,
+    "hard_negative_reference_preferred": 3,
+    "hard_negative_total": 3,
+    "mrr": 1.0,
+    "negative_below_positive_mean": 3,
+    "negative_pairs": [
+      {
+        "below_positive_mean": true,
+        "dtype_score": 1.0,
+        "raw_cosine": 0.080825574696064,
+        "score": 0.6782889511436223,
+        "semantic": 0.540412787348032,
+        "source": "image.resize_image",
+        "source_port": "resized_pixels",
+        "target": "chem.cluster_molecules",
+        "target_port": "molecules_to_group"
+      },
+      {
+        "below_positive_mean": true,
+        "dtype_score": 1.0,
+        "raw_cosine": 0.08409209549427032,
+        "score": 0.6794322334229945,
+        "semantic": 0.5420460477471352,
+        "source": "table.join_tables",
+        "source_port": "joined_rows",
+        "target": "chem.compute_similarity",
+        "target_port": "molecules"
+      },
+      {
+        "below_positive_mean": true,
+        "dtype_score": 1.0,
+        "raw_cosine": 0.14111483097076416,
+        "score": 0.6993901908397675,
+        "semantic": 0.5705574154853821,
+        "source": "genomics.align_sequences",
+        "source_port": "aligned_reads",
+        "target": "chem.visualize_clusters",
+        "target_port": "molecule_clusters"
+      }
+    ],
+    "negative_total": 3,
+    "positive_contract_semantic_mean": 0.9110730960965157,
+    "predictions": [
+      {
+        "actual": {
+          "dtype_score": 1.0,
+          "intent": 0.8458743989467621,
+          "node_pair": 0.8631798624992371,
+          "raw_cosine": 0.8252952098846436,
+          "score": 0.8996086269617081,
+          "semantic": 0.9126476049423218,
+          "source_port": "molecules",
+          "target_port": "molecules"
+        },
+        "correct_top1": true,
+        "correct_top3": true,
+        "query": "compare the loaded molecules by chemical similarity",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "source": "chem.read_molecules",
+        "source_port": "molecules",
+        "target": "chem.compute_similarity",
+        "target_port": "molecules",
+        "top3": [
+          {
+            "dtype_score": 1.0,
+            "intent": 0.8458743989467621,
+            "label": "Compute Molecular Similarity",
+            "node": "chem.compute_similarity",
+            "node_pair": 0.8631798624992371,
+            "raw_cosine": 0.8252952098846436,
+            "score": 0.8996086269617081,
+            "semantic": 0.9126476049423218,
+            "source_port": "molecules",
+            "target_port": "molecules"
+          },
+          {
+            "dtype_score": 1.0,
+            "intent": 0.7955830991268158,
+            "label": "Calculate Molecular Descriptors",
+            "node": "chem.calculate_descriptors",
+            "node_pair": 0.8554659187793732,
+            "raw_cosine": 0.7492731809616089,
+            "score": 0.8687299048900604,
+            "semantic": 0.8746365904808044,
+            "source_port": "molecules",
+            "target_port": "molecules"
+          },
+          {
+            "dtype_score": 1.0,
+            "intent": 0.8182275295257568,
+            "label": "Cluster Similar Molecules",
+            "node": "chem.cluster_molecules",
+            "node_pair": 0.8458231389522552,
+            "raw_cosine": 0.6580115556716919,
+            "score": 0.856508954167366,
+            "semantic": 0.829005777835846,
+            "source_port": "molecules",
+            "target_port": "molecules_to_group"
+          }
+        ]
+      },
+      {
+        "actual": {
+          "dtype_score": 1.0,
+          "intent": 0.885002851486206,
+          "node_pair": 0.9551892578601837,
+          "raw_cosine": 0.7377977967262268,
+          "score": 0.9083053199946881,
+          "semantic": 0.8688988983631134,
+          "source_port": "ranked_molecules",
+          "target_port": "molecules_to_group"
+        },
+        "correct_top1": true,
+        "correct_top3": true,
+        "query": "group the scored molecules by chemical similarity",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "source": "chem.compute_similarity",
+        "source_port": "ranked_molecules",
+        "target": "chem.cluster_molecules",
+        "target_port": "molecules_to_group",
+        "top3": [
+          {
+            "dtype_score": 1.0,
+            "intent": 0.885002851486206,
+            "label": "Cluster Similar Molecules",
+            "node": "chem.cluster_molecules",
+            "node_pair": 0.9551892578601837,
+            "raw_cosine": 0.7377977967262268,
+            "score": 0.9083053199946881,
+            "semantic": 0.8688988983631134,
+            "source_port": "ranked_molecules",
+            "target_port": "molecules_to_group"
+          },
+          {
+            "dtype_score": 1.0,
+            "intent": 0.8294506072998047,
+            "label": "Calculate Molecular Descriptors",
+            "node": "chem.calculate_descriptors",
+            "node_pair": 0.8964442014694214,
+            "raw_cosine": 0.7149300575256348,
+            "score": 0.8784258484840393,
+            "semantic": 0.8574650287628174,
+            "source_port": "ranked_molecules",
+            "target_port": "molecules"
+          },
+          {
+            "dtype_score": 1.0,
+            "intent": 0.7521705031394958,
+            "label": "Visualize Molecular Clusters",
+            "node": "chem.visualize_clusters",
+            "node_pair": 0.8281283378601074,
+            "raw_cosine": 0.6359941363334656,
+            "score": 0.829799272865057,
+            "semantic": 0.8179970681667328,
+            "source_port": "ranked_molecules",
+            "target_port": "molecule_clusters"
+          }
+        ]
+      },
+      {
+        "actual": {
+          "dtype_score": 1.0,
+          "intent": 0.9141985774040222,
+          "node_pair": 0.8652645349502563,
+          "raw_cosine": 0.8564126491546631,
+          "score": 0.9264086884260178,
+          "semantic": 0.9282063245773315,
+          "source_port": "molecule_clusters",
+          "target_port": "molecule_clusters"
+        },
+        "correct_top1": true,
+        "correct_top3": true,
+        "query": "visualize the resulting molecular clusters",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "source": "chem.cluster_molecules",
+        "source_port": "molecule_clusters",
+        "target": "chem.visualize_clusters",
+        "target_port": "molecule_clusters",
+        "top3": [
+          {
+            "dtype_score": 1.0,
+            "intent": 0.9141985774040222,
+            "label": "Visualize Molecular Clusters",
+            "node": "chem.visualize_clusters",
+            "node_pair": 0.8652645349502563,
+            "raw_cosine": 0.8564126491546631,
+            "score": 0.9264086884260178,
+            "semantic": 0.9282063245773315,
+            "source_port": "molecule_clusters",
+            "target_port": "molecule_clusters"
+          },
+          {
+            "dtype_score": 1.0,
+            "intent": 0.7610059380531311,
+            "label": "Compute Molecular Similarity",
+            "node": "chem.compute_similarity",
+            "node_pair": 0.9551892578601837,
+            "raw_cosine": 0.5817175507545471,
+            "score": 0.8410607986152172,
+            "semantic": 0.7908587753772736,
+            "source_port": "molecule_clusters",
+            "target_port": "molecules"
+          },
+          {
+            "dtype_score": 1.0,
+            "intent": 0.7437620311975479,
+            "label": "Calculate Molecular Descriptors",
+            "node": "chem.calculate_descriptors",
+            "node_pair": 0.8903247117996216,
+            "raw_cosine": 0.541710376739502,
+            "score": 0.8184565636515617,
+            "semantic": 0.770855188369751,
+            "source_port": "molecule_clusters",
+            "target_port": "molecules"
+          }
+        ]
+      },
+      {
+        "actual": {
+          "dtype_score": 1.0,
+          "intent": 0.8891559839248657,
+          "node_pair": 0.7974632084369659,
+          "raw_cosine": 0.8690791130065918,
+          "score": 0.9111640056967735,
+          "semantic": 0.9345395565032959,
+          "source_port": "cluster_figure",
+          "target_port": "cluster_figure"
+        },
+        "correct_top1": true,
+        "correct_top3": true,
+        "query": "export the final clustering report",
+        "rank": 1,
+        "reciprocal_rank": 1.0,
+        "source": "chem.visualize_clusters",
+        "source_port": "cluster_figure",
+        "target": "chem.export_report",
+        "target_port": "cluster_figure",
+        "top3": [
+          {
+            "dtype_score": 1.0,
+            "intent": 0.8891559839248657,
+            "label": "Export Cluster Report",
+            "node": "chem.export_report",
+            "node_pair": 0.7974632084369659,
+            "raw_cosine": 0.8690791130065918,
+            "score": 0.9111640056967735,
+            "semantic": 0.9345395565032959,
+            "source_port": "cluster_figure",
+            "target_port": "cluster_figure"
+          },
+          {
+            "dtype_score": 1.0,
+            "intent": 0.5671266913414001,
+            "label": "Read Molecule Library",
+            "node": "chem.read_molecules",
+            "node_pair": 0.8167989253997803,
+            "raw_cosine": 0.4607264995574951,
+            "score": 0.7388476973772049,
+            "semantic": 0.7303632497787476,
+            "source_port": "cluster_figure",
+            "target_port": "library_path"
+          },
+          {
+            "dtype_score": 0.6,
+            "intent": 0.5681346580386162,
+            "label": "Compute Molecular Similarity",
+            "node": "chem.compute_similarity",
+            "node_pair": 0.8281283378601074,
+            "raw_cosine": 0.41070467233657837,
+            "score": 0.6652202975153922,
+            "semantic": 0.7053523361682892,
+            "source_port": "cluster_figure",
+            "target_port": "query_molecule"
+          }
+        ]
+      }
+    ]
+  }
+}
