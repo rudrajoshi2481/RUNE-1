@@ -68,6 +68,41 @@ def create_app(config: ServerConfig | None = None, service: RecommendationServic
     app = FastAPI(title="sorcery-runbook-recommender", version="1.0.0", lifespan=lifespan)
     app.state.service = service
 
+    # server-side latency observability — authoritative under load because it
+    # is immune to client-harness artifacts. Ring buffer per route family.
+    import collections
+    import time as _time
+
+    histograms: dict[str, collections.deque] = collections.defaultdict(lambda: collections.deque(maxlen=4096))
+
+    @app.middleware("http")
+    async def _timing_middleware(request, call_next):
+        t0 = _time.perf_counter()
+        response = await call_next(request)
+        ms = (_time.perf_counter() - t0) * 1000.0
+        key = f"{request.method} {request.url.path}"
+        histograms[key].append(ms)
+        return response
+
+    @app.get("/v1/metrics")
+    def metrics() -> dict[str, Any]:
+        def pct(vals, p):
+            if not vals:
+                return 0.0
+            vals = sorted(vals)
+            return round(vals[min(len(vals) - 1, int(len(vals) * p))], 2)
+        out = {}
+        for key, buf in histograms.items():
+            vals = list(buf)
+            out[key] = {
+                "count": len(vals),
+                "p50_ms": pct(vals, 0.50),
+                "p95_ms": pct(vals, 0.95),
+                "p99_ms": pct(vals, 0.99),
+                "max_ms": round(max(vals), 2) if vals else 0.0,
+            }
+        return out
+
     @app.get("/health")
     def health() -> dict[str, Any]:
         return {"status": "ok", "catalog_nodes": len(service.registry)}

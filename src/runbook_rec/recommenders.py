@@ -271,6 +271,19 @@ class Recommender:
 
     def predict_port_pair(self, source_type: str, target_type: str) -> tuple[str | None, str | None, float]:
         pair = (source_type, target_type)
+        cached = getattr(self, "_port_pair_memo", None)
+        if cached is not None and pair in cached:
+            return cached[pair]
+        result = self._predict_port_pair_impl(source_type, target_type)
+        if cached is None:
+            self._port_pair_memo = {}
+            cached = self._port_pair_memo
+        if len(cached) < 20000:
+            cached[pair] = result
+        return result
+
+    def _predict_port_pair_impl(self, source_type: str, target_type: str) -> tuple[str | None, str | None, float]:
+        pair = (source_type, target_type)
         if self.port_pair_counts.get(pair):
             (src_port, dst_port), count = self.port_pair_counts[pair].most_common(1)[0]
             total = sum(self.port_pair_counts[pair].values())

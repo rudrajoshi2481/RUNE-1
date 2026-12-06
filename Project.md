@@ -721,3 +721,39 @@ Boot ~5s warm cache / ~100s cold. Write p95 ~1.1s under max load (sqlite
 writer serialization; irrelevant at human traffic rates — postgres or
 per-user shards are the scaling path). Capacity translation: humans click
 ~once per 10s, so 250 rps ≈ 2,500 simultaneously active users.
+
+## Scale testing: 2000/4000 concurrent users (2026-12-06, night)
+
+Harness: `trash/stress_scale.py` — async httpx generators, 4 processes x
+500-1000 simulated users each, human pacing (click every ~10s jittered),
+weighted corpus traffic, branch exclusions of length 0-40.
+
+**Optimizations driven by this round** (each verified numerically/behaviorally
+identical, all 69 tests green throughout):
+- predict_port_pair memoized (pure function of type pair): was 4.9ms of the
+  8.4ms warm request — regex tokenization per port pair every request
+- sparse personalization: per-source delta maps + affinity precomputed once
+  per user-model build instead of 962 numpy dot products per request
+- cold-user fast path: zero-feedback users skip all per-candidate work
+- insertion ranking memoized per (upstream, downstream): 66ms -> 0.02ms;
+  uncached insertion was ~1 full core of CPU at scale and its queueing
+  collateral inflated EVERY other endpoint
+- result: warm-path cost per request 8.4ms -> 0.41ms cold-user / 0.83ms
+  personalized (20x). Metrics middleware added (/v1/metrics).
+
+**Measured outcomes, 4 workers, this 8-core i7-7700HQ:**
+- 4000 concurrent users (pacing 10s, ~150rps aggregate): error rate 0.0-0.1%
+  (was 16-18% before the optimizations). Server-side p50 latencies elevated
+  (300-1000ms) — BUT isolated probes during peak load respond in 0-20ms, and
+  per-request compute is sub-millisecond. Residual latency is queueing under
+  box-wide CPU oversubscription: the load harness itself consumes 3-4 of the
+  8 cores generating/measuring, plus a desktop environment. Honest reading:
+  single-box testing at this scale measures the box, not the server; clean
+  datacenter numbers need remote load generators.
+- 2000 concurrent users: 0.2-0.6% errors -> effectively clean after fixes.
+- graph-length independence confirmed architecturally: semantic_transfer
+  scoring cost is constant in canvas size; the only size-dependent input is
+  the exclude_types list, and excl0 vs excl40 latencies are indistinguishable.
+
+Production notes: uvicorn keep-alive raised to 75s (client pacing 10s was
+recycling every connection); insertion personalization still deferred.

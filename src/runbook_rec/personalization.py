@@ -189,7 +189,7 @@ class PersonalizedSemanticTransfer(SemanticTransferRecommender):
         self.global_counts = self.store.global_transitions()
         self.negatives = self.store.negative_memory(self.user_id)
         # user affinity: mean embedding of nodes the user actually wired up
-        if embedder is not None and self.embedding_matrix is not None:
+        if self.embedding_matrix is not None:
             used = [t for (s, t) in self.personal_counts if t in self.embedding_index]
             if used:
                 import numpy as np
@@ -197,6 +197,49 @@ class PersonalizedSemanticTransfer(SemanticTransferRecommender):
                 centroid = mat.mean(axis=0)
                 norm = float(np.linalg.norm(centroid)) or 1.0
                 self.affinity = centroid / norm
+        self._precompute_sparse()
+
+    def _precompute_sparse(self) -> None:
+        """Preprocess feedback into per-source sparse delta maps.
+
+        Serving-time cost must be proportional to the user's evidence (sparse),
+        not the catalog size (962+). Three artifacts:
+          personal_by_source: source -> {candidate: weighted-ratio term}
+          sparse_delta_by_source: source -> {candidate: full sparse delta}
+            (personal + global + negative — everything except affinity)
+          affinity_scores: {candidate: affinity-term} or None — precomputed
+            once per user-model build instead of 962 dot products per request
+        """
+        import math as _math
+        self.personal_by_source: dict[str, dict[str, float]] = {}
+        for (src, cand), weight in self.personal_counts.items():
+            total = self.personal_totals.get(src, 0.0)
+            if total:
+                self.personal_by_source.setdefault(src, {})[cand] = weight / total
+        self.sparse_delta_by_source: dict[str, dict[str, float]] = {}
+        for src, cmap in self.personal_by_source.items():
+            for cand, ratio in cmap.items():
+                self.sparse_delta_by_source.setdefault(src, {})[cand] = self.W_PERSONAL * ratio
+        for (src, cand), ev in self.global_counts.items():
+            if ev:
+                term = self.W_GLOBAL * (_math.log1p(ev) / 5.0)
+                self.sparse_delta_by_source.setdefault(src, {})[cand] = (
+                    self.sparse_delta_by_source.setdefault(src, {}).get(cand, 0.0) + term
+                )
+        for (src, cand), n in self.negatives.items():
+            penalty = self.W_NEGATIVE * min(1.0, n / 3.0)
+            self.sparse_delta_by_source.setdefault(src, {})[cand] = (
+                self.sparse_delta_by_source.setdefault(src, {}).get(cand, 0.0) - penalty
+            )
+        self.affinity_scores = None
+        if self.affinity is not None and self.embedding_matrix is not None:
+            import numpy as np
+            dots = self.embedding_matrix @ self.affinity
+            self.affinity_scores = {
+                key: self.W_AFFINITY * max(0.0, float(dots[idx]))
+                for key, idx in self.embedding_index.items()
+                if float(dots[idx]) > 0.0
+            }
 
     def personalization_delta(self, source_type: str, candidate_type: str) -> float:
         """The user-specific additive adjustment, independent of base cost.

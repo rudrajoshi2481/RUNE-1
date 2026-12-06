@@ -124,14 +124,25 @@ class RecommendationService:
         # dict lookups — applied per user afterwards. Rows are copied before
         # mutation because rank() returns cache-shared dicts.
         base_rows = self.base.rank(source_type, self.registry, top_k=None)
-        adjusted = []
-        for row in base_rows:
-            base_score = row["score"]
-            if base_score <= 0:
-                continue  # forbidden/impossible — feedback may not resurrect
-            score = base_score + user.personalization_delta(source_type, row["type"])
-            adjusted.append({"type": row["type"], "label": row["label"], "score": score})
-        adjusted.sort(key=lambda r: (-r["score"], r["type"]))
+        sparse = getattr(user, "sparse_delta_by_source", {}).get(source_type)
+        affinity = getattr(user, "affinity_scores", None)
+        if not sparse and not affinity:
+            # cold user: zero personalization — serve the shared base ranking
+            # directly with zero per-candidate work.
+            adjusted = [
+                {"type": row["type"], "label": row["label"], "score": row["score"]}
+                for row in base_rows if row["score"] > 0
+            ]
+        else:
+            adjusted = []
+            for row in base_rows:
+                base_score = row["score"]
+                if base_score <= 0:
+                    continue  # forbidden/impossible — feedback may not resurrect
+                cand = row["type"]
+                delta = (sparse.get(cand, 0.0) if sparse else 0.0) + (affinity.get(cand, 0.0) if affinity else 0.0)
+                adjusted.append({"type": cand, "label": row["label"], "score": base_score + delta})
+            adjusted.sort(key=lambda r: (-r["score"], r["type"]))
         out = []
         for row in adjusted:
             if row["type"] in exclude:
