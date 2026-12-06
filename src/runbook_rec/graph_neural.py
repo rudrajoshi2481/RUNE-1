@@ -34,14 +34,16 @@ class GraphNeuralRecommender(LogisticPairRecommender):
         epochs: int = 35,
         learning_rate: float = 0.01,
         negative_ratio: int = 3,
-        batch_size: int = 64,
+        batch_size: int = 512,
         seed: int = 7,
         semantic_node_vectors: bool = False,
         arch: str = "gcn",
         layers: int = 2,
+        device: str | None = None,
     ) -> None:
         super().__init__(epochs=epochs, learning_rate=learning_rate, negative_ratio=negative_ratio, seed=seed)
         self.semantic_node_vectors = semantic_node_vectors
+        self.device_override = device
         self.type_dim = type_dim
         self.hidden_dim = hidden_dim
         self.batch_size = batch_size
@@ -88,7 +90,12 @@ class GraphNeuralRecommender(LogisticPairRecommender):
 
         torch.manual_seed(self.seed)
         random.seed(self.seed)
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        import os
+        forced = self.device_override or os.environ.get("RUNBOOK_DEVICE")
+        if forced:
+            self.device = torch.device(forced)
+        else:
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         feature_dim = len(self.features(keys[0], keys[0])) if keys else 10
         self.net = _GraphPairNetwork(
             num_types=len(keys) + 1,
@@ -103,18 +110,63 @@ class GraphNeuralRecommender(LogisticPairRecommender):
         optimizer = torch.optim.AdamW(self.net.parameters(), lr=self.learning_rate, weight_decay=1e-4)
         loss_fn = torch.nn.BCEWithLogitsLoss()
 
+        # --- one-time encoding -------------------------------------------------
+        # Examples never change across epochs (only their order does), so every
+        # context graph, feature vector, and semantic id is computed exactly once
+        # here instead of inside the per-batch collate path.
+        self._sem_index: dict[str, int] = {}
+        self._sem_rows: list[Any] = []
+        ctx_cache: dict[int, dict[str, Any]] = {}
+        pair_feat_cache: dict[tuple[str, str], list[float]] = {}
+        encoded = []
+        for row, cand, y in examples:
+            ctx = ctx_cache.get(id(row))
+            if ctx is None:
+                ctx = self._context(row)
+                ctx_cache[id(row)] = ctx
+            fkey = (row["source_type"], cand)
+            feats = pair_feat_cache.get(fkey)
+            if feats is None:
+                feats = self.features(row["source_type"], cand)
+                pair_feat_cache[fkey] = feats
+            positions = ctx["positions"]
+            n = len(ctx["type_ids"])
+            adj = np.zeros((n, n), dtype=np.float32)
+            for pos in positions.values():
+                if pos < n:
+                    adj[pos, pos] = 1.0
+            for src_inst, dst_inst in ctx["edges"]:
+                if src_inst in positions and dst_inst in positions:
+                    u, v = positions[src_inst], positions[dst_inst]
+                    if u < n and v < n:
+                        adj[u, v] = 1.0
+                        adj[v, u] = 1.0
+            adj = adj / adj.sum(axis=-1, keepdims=True).clip(min=1.0)
+            encoded.append({
+                "type_ids": np.asarray(ctx["type_ids"], dtype=np.int64),
+                "sem_ids": np.asarray([self._sem_id(key) for key in ctx["type_keys"]], dtype=np.int64),
+                "adj": adj,
+                "n": n,
+                "src_pos": positions.get(ctx["source_instance"], 0),
+                "cand_id": self._index(cand),
+                "cand_sem": self._sem_id(cand),
+                "feats": np.asarray(feats, dtype=np.float32),
+                "y": float(y),
+            })
+        self._upload_semantic_table()
+        feat_dim = encoded[0]["feats"].shape[0]
+
         self.net.train()
         self.loss_history: list[float] = []
         for _epoch in range(self.epochs):
-            rng.shuffle(examples)
+            order = list(range(len(encoded)))
+            rng.shuffle(order)
             epoch_loss = 0.0
             epoch_batches = 0
-            for start in range(0, len(examples), self.batch_size):
-                batch_rows = examples[start : start + self.batch_size]
-                batch = self._collate(batch_rows)
-                logits, _stop_logits = self.net(*batch)
-                labels = torch.tensor([y for _row, _cand, y in batch_rows], dtype=torch.float32, device=self.device)
-                loss = loss_fn(logits, labels)
+            for start in range(0, len(order), self.batch_size):
+                batch = self._assemble([encoded[i] for i in order[start : start + self.batch_size]], feat_dim)
+                logits, _stop_logits = self.net(*batch[:-1])
+                loss = loss_fn(logits, batch[-1])
                 optimizer.zero_grad()
                 loss.backward()
                 optimizer.step()
@@ -123,6 +175,57 @@ class GraphNeuralRecommender(LogisticPairRecommender):
             self.loss_history.append(epoch_loss / max(epoch_batches, 1))
         self.net.eval()
         return self
+
+    def _sem_id(self, key: str) -> int:
+        index = self._sem_index.get(key)
+        if index is None:
+            index = len(self._sem_rows)
+            self._sem_index[key] = index
+            self._sem_rows.append(np.asarray(self._semantic_vector(key), dtype=np.float32))
+        return index
+
+    def _upload_semantic_table(self) -> None:
+        if self.net is None or not self._sem_rows:
+            return
+        table = torch.tensor(np.stack(self._sem_rows), dtype=torch.float32, device=self.device)
+        self.net.semantic_table = table
+
+    def _assemble(self, recs: list[dict[str, Any]], feat_dim: int):
+        """Vectorized batch assembly: one host->device transfer per tensor."""
+        batch_size = len(recs)
+        max_nodes = max(max(r["n"], 1) for r in recs)
+        type_ids = np.full((batch_size, max_nodes), self.unknown_index, dtype=np.int64)
+        sem_ids = np.zeros((batch_size, max_nodes), dtype=np.int64)
+        adjacency = np.zeros((batch_size, max_nodes, max_nodes), dtype=np.float32)
+        mask = np.zeros((batch_size, max_nodes), dtype=np.float32)
+        source_positions = np.zeros(batch_size, dtype=np.int64)
+        candidate_ids = np.zeros(batch_size, dtype=np.int64)
+        candidate_sem_ids = np.zeros(batch_size, dtype=np.int64)
+        feats = np.zeros((batch_size, feat_dim), dtype=np.float32)
+        labels = np.zeros(batch_size, dtype=np.float32)
+        for b, r in enumerate(recs):
+            n = r["n"]
+            type_ids[b, :n] = r["type_ids"]
+            sem_ids[b, :n] = r["sem_ids"]
+            adjacency[b, :n, :n] = r["adj"]
+            mask[b, :n] = 1.0
+            source_positions[b] = r["src_pos"]
+            candidate_ids[b] = r["cand_id"]
+            candidate_sem_ids[b] = r["cand_sem"]
+            feats[b] = r["feats"]
+            labels[b] = r["y"]
+        device = self.device
+        return (
+            torch.from_numpy(type_ids).to(device),
+            torch.from_numpy(sem_ids).to(device),
+            torch.from_numpy(adjacency).to(device),
+            torch.from_numpy(mask).to(device),
+            torch.from_numpy(source_positions).to(device),
+            torch.from_numpy(candidate_ids).to(device),
+            torch.from_numpy(candidate_sem_ids).to(device),
+            torch.from_numpy(feats).to(device),
+            torch.from_numpy(labels).to(device),
+        )
 
     def set_graph_context(self, graphs: dict[str, dict[str, Any]]) -> None:
         """Provide complete candidate-runbook structure for inference.
@@ -171,54 +274,45 @@ class GraphNeuralRecommender(LogisticPairRecommender):
         return base + [self.semantic_transfer_evidence(source_type, candidate_type)]
 
     def _collate(self, examples: list[tuple[dict[str, Any], str, float]]):
-        graphs = [self._context(row) for row, _cand, _y in examples]
-        max_nodes = max(max(len(graph["type_ids"]), 1) for graph in graphs)
-        batch_size = len(graphs)
-        type_ids = torch.full((batch_size, max_nodes), self.unknown_index, dtype=torch.long)
-        node_semantics = torch.zeros((batch_size, max_nodes, self._semantic_dim), dtype=torch.float32)
-        adjacency = torch.zeros((batch_size, max_nodes, max_nodes), dtype=torch.float32)
-        mask = torch.zeros((batch_size, max_nodes), dtype=torch.float32)
-        source_positions = torch.zeros(batch_size, dtype=torch.long)
-
-        for b, graph in enumerate(graphs):
-            n = len(graph["type_ids"])
-            type_ids[b, :n] = torch.tensor(graph["type_ids"], dtype=torch.long)
-            for pos, node_type in enumerate(graph.get("type_keys") or []):
-                if pos < max_nodes:
-                    node_semantics[b, pos] = torch.tensor(self._semantic_vector(node_type), dtype=torch.float32)
-            mask[b, :n] = 1.0
-            positions = graph["positions"]
-            for instance, pos in positions.items():
-                adjacency[b, pos, pos] = 1.0
-            for src, dst in graph["edges"]:
-                if src in positions and dst in positions:
-                    u, v = positions[src], positions[dst]
-                    adjacency[b, u, v] = 1.0
-                    adjacency[b, v, u] = 1.0
-            source_positions[b] = positions.get(graph["source_instance"], 0)
-
-        # Row-normalized adjacency with self-loops: simple, dependency-free GCN.
-        degree = adjacency.sum(dim=-1, keepdim=True).clamp_min(1.0)
-        adjacency = adjacency / degree
-        candidate_ids = torch.tensor([self._index(cand) for _row, cand, _y in examples], dtype=torch.long)
-        candidate_semantics = torch.tensor(
-            np.stack([self._semantic_vector(cand) for _row, cand, _y in examples]),
-            dtype=torch.float32,
-        )
-        feats = torch.tensor(
-            [self.features(row["source_type"], cand) for row, cand, _y in examples],
-            dtype=torch.float32,
-        )
-        return (
-            type_ids.to(self.device),
-            node_semantics.to(self.device),
-            adjacency.to(self.device),
-            mask.to(self.device),
-            source_positions.to(self.device),
-            candidate_ids.to(self.device),
-            candidate_semantics.to(self.device),
-            feats.to(self.device),
-        )
+        # Inference-time assembly: same encoding as training, with lazy semantic
+        # table growth for catalog keys never seen during fit (cold-start path).
+        grew = False
+        recs = []
+        for row, cand, _y in examples:
+            ctx = self._context(row)
+            positions = ctx["positions"]
+            n = len(ctx["type_ids"])
+            adj = np.zeros((n, n), dtype=np.float32)
+            for pos in positions.values():
+                if pos < n:
+                    adj[pos, pos] = 1.0
+            for src_inst, dst_inst in ctx["edges"]:
+                if src_inst in positions and dst_inst in positions:
+                    u, v = positions[src_inst], positions[dst_inst]
+                    if u < n and v < n:
+                        adj[u, v] = 1.0
+                        adj[v, u] = 1.0
+            adj = adj / adj.sum(axis=-1, keepdims=True).clip(min=1.0)
+            before = len(self._sem_rows)
+            sem_ids = [self._sem_id(key) for key in ctx["type_keys"]]
+            cand_sem = self._sem_id(cand)
+            if len(self._sem_rows) > before:
+                grew = True
+            recs.append({
+                "type_ids": np.asarray(ctx["type_ids"], dtype=np.int64),
+                "sem_ids": np.asarray(sem_ids, dtype=np.int64),
+                "adj": adj,
+                "n": n,
+                "src_pos": positions.get(ctx["source_instance"], 0),
+                "cand_id": self._index(cand),
+                "cand_sem": cand_sem,
+                "feats": np.asarray(self.features(row["source_type"], cand), dtype=np.float32),
+                "y": 0.0,
+            })
+        if grew:
+            self._upload_semantic_table()
+        feat_dim = recs[0]["feats"].shape[0]
+        return self._assemble(recs, feat_dim)[:-1]
 
     def _context(self, row: dict[str, Any]) -> dict[str, Any]:
         graph = (
@@ -368,6 +462,10 @@ class _GraphPairNetwork(torch.nn.Module if torch is not None else object):
         self.arch = arch
         self.layers = layers
         self.type_embedding = torch.nn.Embedding(num_types, type_dim)
+        # Semantic vectors are constant per node type, so they live in one
+        # device-resident table and batches carry integer ids instead of dense
+        # vectors. This removes the largest per-batch host->device transfer.
+        self.register_buffer("semantic_table", torch.zeros(1, semantic_dim))
         self.semantic_projection = torch.nn.Linear(semantic_dim, type_dim) if use_semantic else None
         if use_semantic:
             torch.nn.init.zeros_(self.type_embedding.weight)
@@ -399,17 +497,19 @@ class _GraphPairNetwork(torch.nn.Module if torch is not None else object):
     def forward(
         self,
         type_ids,
-        node_semantics,
+        node_sem_ids,
         adjacency,
         mask,
         source_positions,
         candidate_ids,
-        candidate_semantics,
+        candidate_sem_ids,
         features,
     ):
         if self.use_semantic:
             # Keep semantic and learned-history channels separate. Zero-initialized
             # learned vectors mean never-observed catalog nodes start semantic-only.
+            node_semantics = self.semantic_table[node_sem_ids]
+            candidate_semantics = self.semantic_table[candidate_sem_ids]
             x = torch.cat([self.semantic_projection(node_semantics), self.type_embedding(type_ids)], dim=-1)
         else:
             x = self.type_embedding(type_ids)
