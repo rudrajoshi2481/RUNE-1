@@ -603,6 +603,18 @@ def make_recommender(name: str) -> Recommender:
         from .graph_neural import SemanticGraphNeuralRecommender
 
         return SemanticGraphNeuralRecommender()
+    if name in {"graph_gat", "semantic_graph_gat", "graph_gat_deep", "graph_gat_shallow", "graph_gcn_shallow", "graph_gcn_deep"}:
+        from . import graph_neural as gn
+
+        cls = {
+            "graph_gat": gn.GraphAttentionRecommender,
+            "semantic_graph_gat": gn.SemanticGraphAttentionRecommender,
+            "graph_gat_deep": gn.GraphAttentionDeepRecommender,
+            "graph_gat_shallow": gn.GraphAttentionShallowRecommender,
+            "graph_gcn_shallow": gn.GraphGcnShallowRecommender,
+            "graph_gcn_deep": gn.GraphGcnDeepRecommender,
+        }[name]
+        return cls()
     models = {
         PopularityRecommender.name: PopularityRecommender,
         MarkovRecommender.name: MarkovRecommender,
@@ -616,4 +628,4 @@ def make_recommender(name: str) -> Recommender:
     return models[name]()
 
 
-MODEL_NAMES = ["popularity", "markov", "type_markov", "semantic_transfer", "ngram_markov", "logistic_pair", "neural_pair", "graph_neural", "semantic_graph_neural"]
+MODEL_NAMES = ["popularity", "markov", "type_markov", "semantic_transfer", "ngram_markov", "logistic_pair", "neural_pair", "graph_neural", "semantic_graph_neural", "graph_gat", "semantic_graph_gat", "graph_gat_deep", "graph_gat_shallow", "graph_gcn_shallow", "graph_gcn_deep"]

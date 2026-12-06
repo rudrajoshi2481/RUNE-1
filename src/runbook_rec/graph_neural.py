@@ -37,12 +37,16 @@ class GraphNeuralRecommender(LogisticPairRecommender):
         batch_size: int = 64,
         seed: int = 7,
         semantic_node_vectors: bool = False,
+        arch: str = "gcn",
+        layers: int = 2,
     ) -> None:
         super().__init__(epochs=epochs, learning_rate=learning_rate, negative_ratio=negative_ratio, seed=seed)
         self.semantic_node_vectors = semantic_node_vectors
         self.type_dim = type_dim
         self.hidden_dim = hidden_dim
         self.batch_size = batch_size
+        self.arch = arch
+        self.layers = layers
         self.net = None
         self.key_to_index: dict[str, int] = {}
         self.unknown_index = 0
@@ -93,6 +97,8 @@ class GraphNeuralRecommender(LogisticPairRecommender):
             hidden_dim=self.hidden_dim,
             semantic_dim=self._semantic_dim,
             use_semantic=self.semantic_node_vectors,
+            arch=self.arch,
+            layers=self.layers,
         ).to(self.device)
         optimizer = torch.optim.AdamW(self.net.parameters(), lr=self.learning_rate, weight_decay=1e-4)
         loss_fn = torch.nn.BCEWithLogitsLoss()
@@ -279,6 +285,69 @@ class SemanticGraphNeuralRecommender(GraphNeuralRecommender):
         super().__init__(**kwargs)
 
 
+class GraphAttentionRecommender(GraphNeuralRecommender):
+    """GAT-style attention propagation instead of mean GCN aggregation."""
+
+    name = "graph_gat"
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs["arch"] = "gat"
+        super().__init__(**kwargs)
+
+
+class SemanticGraphAttentionRecommender(GraphNeuralRecommender):
+    """Attention propagation + frozen catalog semantic vectors."""
+
+    name = "semantic_graph_gat"
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs["arch"] = "gat"
+        kwargs["semantic_node_vectors"] = True
+        super().__init__(**kwargs)
+
+
+class GraphAttentionDeepRecommender(GraphNeuralRecommender):
+    """Deeper attention encoder: 3 propagation layers."""
+
+    name = "graph_gat_deep"
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs["arch"] = "gat"
+        kwargs["layers"] = 3
+        super().__init__(**kwargs)
+
+
+class GraphAttentionShallowRecommender(GraphNeuralRecommender):
+    """Single-layer attention encoder — tests whether depth matters."""
+
+    name = "graph_gat_shallow"
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs["arch"] = "gat"
+        kwargs["layers"] = 1
+        super().__init__(**kwargs)
+
+
+class GraphGcnShallowRecommender(GraphNeuralRecommender):
+    """Single-layer GCN — depth ablation for the original architecture."""
+
+    name = "graph_gcn_shallow"
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs["layers"] = 1
+        super().__init__(**kwargs)
+
+
+class GraphGcnDeepRecommender(GraphNeuralRecommender):
+    """Three-layer GCN — depth ablation for the original architecture."""
+
+    name = "graph_gcn_deep"
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs["layers"] = 3
+        super().__init__(**kwargs)
+
+
 class _GraphPairNetwork(torch.nn.Module if torch is not None else object):
     def __init__(
         self,
@@ -289,11 +358,15 @@ class _GraphPairNetwork(torch.nn.Module if torch is not None else object):
         hidden_dim: int,
         semantic_dim: int,
         use_semantic: bool,
+        arch: str = "gcn",
+        layers: int = 2,
     ) -> None:
         if torch is None:
             return
         super().__init__()
         self.use_semantic = use_semantic
+        self.arch = arch
+        self.layers = layers
         self.type_embedding = torch.nn.Embedding(num_types, type_dim)
         self.semantic_projection = torch.nn.Linear(semantic_dim, type_dim) if use_semantic else None
         if use_semantic:
@@ -304,8 +377,10 @@ class _GraphPairNetwork(torch.nn.Module if torch is not None else object):
             self.semantic_projection.weight.requires_grad_(False)
             self.semantic_projection.bias.requires_grad_(False)
         input_dim = type_dim * 2 if use_semantic else type_dim
-        self.gcn1 = torch.nn.Linear(input_dim, input_dim)
-        self.gcn2 = torch.nn.Linear(input_dim, input_dim)
+        self.prop = torch.nn.ModuleList(torch.nn.Linear(input_dim, input_dim) for _ in range(layers))
+        if arch == "gat":
+            self.att_q = torch.nn.ModuleList(torch.nn.Linear(input_dim, input_dim) for _ in range(layers))
+            self.att_k = torch.nn.ModuleList(torch.nn.Linear(input_dim, input_dim) for _ in range(layers))
         self.node_head = torch.nn.Sequential(
             torch.nn.Linear(input_dim * 3 + feature_dim, hidden_dim),
             torch.nn.ReLU(),
@@ -338,8 +413,20 @@ class _GraphPairNetwork(torch.nn.Module if torch is not None else object):
             x = torch.cat([self.semantic_projection(node_semantics), self.type_embedding(type_ids)], dim=-1)
         else:
             x = self.type_embedding(type_ids)
-        h = torch.relu(torch.bmm(adjacency, self.gcn1(x)))
-        h = torch.relu(torch.bmm(adjacency, self.gcn2(h)))
+        h = x
+        for li in range(self.layers):
+            if self.arch == "gat":
+                # scaled dot-product attention restricted to graph edges (GAT-style):
+                # each node attends only to its neighbours, weights learned per pair
+                q = self.att_q[li](h)
+                k = self.att_k[li](h)
+                scale = float(q.shape[-1]) ** 0.5
+                att = torch.bmm(q, k.transpose(1, 2)) / scale
+                att = att.masked_fill(adjacency <= 0, torch.finfo(att.dtype).min)
+                alpha = torch.softmax(att, dim=-1)
+                h = torch.relu(torch.bmm(alpha, self.prop[li](h)))
+            else:
+                h = torch.relu(torch.bmm(adjacency, self.prop[li](h)))
         batch_index = torch.arange(type_ids.shape[0], device=type_ids.device)
         source_context = h[batch_index, source_positions]
         graph_context = (h * mask.unsqueeze(-1)).sum(dim=1) / mask.sum(dim=1, keepdim=True).clamp_min(1.0)
