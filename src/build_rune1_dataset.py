@@ -27,14 +27,19 @@ from runbook_rec.studio_catalog import merge_registry
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Reconstructed corpus set: the original share_data_runbook bundle (a share
+# export of workspace + generated corpora) was lost; these are its surviving
+# constituent sources. generated/rdkit_validated/reduced are subsets of
+# generated/rdkit and are excluded to avoid double-counting.
 CORPUS = [
-    "data/share_runbooks/share_data_runbook",
     "data/imported_9d61a5ea70d4c663/runbook",
+    "generated/rdkit",
+    "generated/rdkit_v1_25nodes",
 ]
 HUB = "data/hub_packages"
 OUT = ROOT / "data" / "rune1"
 
-DATASET_VERSION = "1.0.0"
+DATASET_VERSION = "1.1.0"
 
 
 def sha256_lines(path: Path) -> str:
