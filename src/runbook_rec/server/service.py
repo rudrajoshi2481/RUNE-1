@@ -1,0 +1,242 @@
+"""RecommendationService: the production runtime.
+
+Holds the fitted day-one prior models (semantic_transfer for next-node and
+branching, type_markov composition for insertion), the full node catalog,
+and the per-user personalization layer backed by the FeedbackStore.
+
+Deployment shape (validated in the research phase):
+  - generated corpus transitions form the day-one prior
+  - catalog nodes never seen in any transition still rank through semantic
+    inheritance — cold-start is a first-class path, not an error
+  - every wired edge and every accept/reject is logged; personalization
+    adjusts scores in real time (counting arithmetic, no retraining)
+  - global cross-user evidence is compressed and bounded so no single
+    user can destabilize another's rankings
+
+Threading: one RLock guards the SQLite connection and the user-model
+registry. Scoring itself is read-only over immutable fitted state, so the
+lock is never held during ranking math. At single-machine Studio scale
+(one user per backend) this is far beyond sufficient; the scaling path is
+a store-per-user shard, documented in Project.md.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from typing import Any
+
+from ..experiment import preprocess_corpus
+from ..hub_catalog import hub_registry
+from ..insertion import InsertionRecommender
+from ..personalization import FeedbackStore, PersonalizedSemanticTransfer
+from ..recommenders import SemanticTransferRecommender
+from ..studio_catalog import merge_registry
+from .config import ServerConfig
+
+
+class RecommendationService:
+    def __init__(self, config: ServerConfig) -> None:
+        self.config = config
+        self.lock = threading.RLock()
+        self.store = FeedbackStore(config.store_path)
+        self.base: SemanticTransferRecommender | None = None
+        self.insertion: InsertionRecommender | None = None
+        self.registry: dict[str, dict[str, Any]] = {}
+        self.corpus_stats: dict[str, Any] = {}
+        self.started_at = time.time()
+        # user_id -> (model, built_ts). Dropped on any feedback write.
+        self._user_models: dict[str, tuple[PersonalizedSemanticTransfer, float]] = {}
+
+    # ------------------------------------------------------------ startup
+    def start(self) -> None:
+        """Load corpus + catalog, fit prior models. Called once at boot."""
+        transitions: list[dict[str, Any]] = []
+        registry: dict[str, dict[str, Any]] = {}
+        if self.config.corpus_paths:
+            transitions, registry, stats, _graphs = preprocess_corpus(self.config.corpus_paths)
+            self.corpus_stats = stats
+        if self.config.hub_packages:
+            hub = hub_registry(self.config.hub_packages)
+            registry = merge_registry(registry, hub) if registry else hub
+        self.registry = registry
+        self.transitions = transitions
+
+        base = SemanticTransferRecommender()
+        base.fit(transitions, registry)
+        self.base = base
+
+        insertion = InsertionRecommender("type_markov")
+        insertion.fit(transitions, registry)
+        self.insertion = insertion
+
+    # -------------------------------------------------------- user models
+    def _user_model(self, user_id: str) -> PersonalizedSemanticTransfer:
+        """Per-user personalized scorer, lazily built from the base fit.
+
+        The instance shallow-shares immutable fitted state (count tables,
+        embedding matrix) and layers personal/global feedback on top. Cache
+        entries are dropped the moment new feedback arrives for that user,
+        and expire after the configured TTL for cross-process freshness.
+        """
+        with self.lock:
+            cached = self._user_models.get(user_id)
+            if cached and (time.time() - cached[1]) < self.config.user_cache_ttl_s:
+                return cached[0]
+            model = PersonalizedSemanticTransfer(self.store, user_id)
+            # Inherit the base fit: counts, embeddings, registry, catalog.
+            base_dict = self.base.__dict__ if self.base else {}
+            for key, value in base_dict.items():
+                if key not in ("store", "user_id", "_rank_cache"):
+                    model.__dict__[key] = value
+            model._rank_cache = type(model._rank_cache)()
+            model.personal_counts = type(model.personal_counts)()
+            model.personal_totals = type(model.personal_totals)()
+            model.negatives = type(model.negatives)()
+            model.affinity = None
+            model.load_feedback()
+            self._user_models[user_id] = (model, time.time())
+            return model
+
+    def invalidate_user(self, user_id: str) -> None:
+        with self.lock:
+            self._user_models.pop(user_id, None)
+
+    # ---------------------------------------------------------- endpoints
+    def suggest_next(
+        self,
+        user_id: str,
+        source_type: str,
+        *,
+        exclude_types: list[str] | None = None,
+        top_k: int | None = None,
+        task: str = "next",
+    ) -> dict[str, Any]:
+        if source_type not in self.registry:
+            return {"error": "unknown_source_type", "source_type": source_type, "suggestions": []}
+        model = self._user_model(user_id)
+        top_k = min(top_k or self.config.default_top_k, self.config.max_top_k)
+        exclude = set(exclude_types or [])
+        # Fetch deep enough that exclusions still leave top_k rows.
+        rows = model.rank(source_type, self.registry, top_k=None)
+        out = []
+        for row in rows:
+            if row["type"] in exclude:
+                continue
+            if row["score"] <= 0:
+                continue
+            out.append(self._decorate(model, source_type, row))
+            if len(out) >= top_k:
+                break
+        self._normalize_confidence(out)
+        return {
+            "task": task,
+            "source_type": source_type,
+            "suggestions": out,
+            "personalized": self._has_feedback(user_id),
+        }
+
+    def suggest_insertion(
+        self,
+        user_id: str,
+        upstream_type: str,
+        downstream_type: str,
+        *,
+        top_k: int | None = None,
+    ) -> dict[str, Any]:
+        del user_id  # insertion personalization is research-phase; type_markov stands
+        for key in (upstream_type, downstream_type):
+            if key not in self.registry:
+                return {"error": "unknown_node_type", "node_type": key, "suggestions": []}
+        top_k = min(top_k or self.config.default_top_k, self.config.max_top_k)
+        rows = self.insertion.rank(upstream_type, downstream_type, top_k=top_k)
+        model = self.base
+        out = []
+        for row in rows:
+            entry = dict(row)
+            # wiring both sides of the inserted node
+            src_port, mid_in, in_conf = model.predict_port_pair(upstream_type, row["type"])
+            mid_out, dst_port, out_conf = model.predict_port_pair(row["type"], downstream_type)
+            entry["connect_upstream"] = {"source_port": src_port, "target_port": mid_in, "port_confidence": round(in_conf, 4)}
+            entry["connect_downstream"] = {"source_port": mid_out, "target_port": dst_port, "port_confidence": round(out_conf, 4)}
+            entry["score"] = round(row["score"], 6)
+            out.append(entry)
+        self._normalize_confidence(out)
+        return {"task": "insertion", "upstream_type": upstream_type, "downstream_type": downstream_type, "suggestions": out}
+
+    def record_feedback(
+        self,
+        user_id: str,
+        kind: str,
+        *,
+        source_type: str | None = None,
+        candidate_type: str | None = None,
+        task: str = "next",
+        rank_shown: int | None = None,
+        meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if kind not in {"impression", "accept", "reject", "ignore", "insert", "delete"}:
+            return {"error": "unknown_kind", "kind": kind}
+        with self.lock:
+            self.store.log_event(
+                user_id, kind, source_type=source_type, candidate_type=candidate_type,
+                task=task, rank_shown=rank_shown, meta=meta,
+            )
+            self.invalidate_user(user_id)
+        return {"ok": True}
+
+    def record_transition(self, user_id: str, source_type: str, target_type: str) -> dict[str, Any]:
+        """A real wired edge: the strongest learning signal there is."""
+        with self.lock:
+            self.store.log_transition(user_id, source_type, target_type)
+            self.store.log_event(user_id, "accept", source_type=source_type, candidate_type=target_type, task="wired")
+            self.invalidate_user(user_id)
+        return {"ok": True}
+
+    # ------------------------------------------------------------ helpers
+    def _decorate(self, model, source_type: str, row: dict[str, Any]) -> dict[str, Any]:
+        src_port, dst_port, conf = model.predict_port_pair(source_type, row["type"])
+        return {
+            "type": row["type"],
+            "label": row["label"],
+            "score": round(row["score"], 6),
+            "connect": {"source_port": src_port, "target_port": dst_port, "port_confidence": round(conf, 4)},
+        }
+
+    @staticmethod
+    def _normalize_confidence(rows: list[dict[str, Any]]) -> None:
+        """Relative confidence within the suggestion set: score / best score.
+
+        Honest semantics — this is ranking-shape information, not calibrated
+        probability. Calibrated probabilities require deployment feedback
+        volume; documented in Project.md.
+        """
+        best = max((r["score"] for r in rows), default=0.0)
+        for row in rows:
+            row["confidence"] = round(row["score"] / best, 4) if best > 0 else 0.0
+
+    def _has_feedback(self, user_id: str) -> bool:
+        model = self._user_models.get(user_id)
+        return bool(model and model[0].personal_counts)
+
+    def stats(self) -> dict[str, Any]:
+        return {
+            "uptime_s": round(time.time() - self.started_at, 1),
+            "catalog_nodes": len(self.registry),
+            "prior_transitions": len(getattr(self, "transitions", [])),
+            "active_users": len(self._user_models),
+            "corpus": self.corpus_stats,
+        }
+
+    def user_stats(self, user_id: str) -> dict[str, Any]:
+        rate = self.store.acceptance_rate(user_id)
+        rows = self.store.user_transitions(user_id)
+        return {
+            "user_id": user_id,
+            "acceptance_rate": rate,
+            "transitions_logged": len(rows),
+            "personalized": bool(rows),
+        }
+
+    def close(self) -> None:
+        self.store.close()

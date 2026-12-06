@@ -152,3 +152,15 @@ frequency-vs-accuracy, training loss. `matplotlib` is required.
 ## Project status
 
 See `Project.md` for the current architecture, experiment results, implemented heads, and roadmap.
+
+## Production server
+
+```bash
+# Run the recommendation service (env-driven config, see runbook_rec/server/config.py)
+RUNBOOK_CORPUS=data/share_runbooks/share_data_runbook \
+RUNBOOK_HUB_PACKAGES=data/hub_packages \
+.venv/bin/python src/serve.py     # :8300, /health + /v1/...
+```
+
+Serving stack: fastapi==0.115.6, uvicorn==0.32.1, httpx==0.28.1 (tests).
+`Dockerfile.recommender` + `requirements-serve.txt` for the CPU-only image.

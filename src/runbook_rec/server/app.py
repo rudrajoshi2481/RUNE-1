@@ -1,0 +1,108 @@
+"""FastAPI surface for the runbook recommendation service.
+
+Endpoints (all under /v1):
+  POST /v1/suggest/next       next-node or branch suggestions
+  POST /v1/suggest/insertion  middle-node suggestions for A -> ? -> C
+  POST /v1/feedback           impression/accept/reject/ignore events
+  POST /v1/transition         a real wired edge (strongest learning signal)
+  GET  /v1/user/{id}/stats    per-user learning state
+  GET  /v1/stats              service + catalog state
+  GET  /health                liveness probe
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from pydantic import BaseModel, Field
+
+from .config import ServerConfig
+from .service import RecommendationService
+
+
+class SuggestNextRequest(BaseModel):
+    user_id: str = "anonymous"
+    source_type: str
+    exclude_types: list[str] = Field(default_factory=list)
+    top_k: int | None = None
+    task: str = "next"  # next | branch — same scorer, branch adds sibling exclusion
+
+
+class SuggestInsertionRequest(BaseModel):
+    user_id: str = "anonymous"
+    upstream_type: str
+    downstream_type: str
+    top_k: int | None = None
+
+
+class FeedbackRequest(BaseModel):
+    user_id: str = "anonymous"
+    kind: str  # impression | accept | reject | ignore | insert | delete
+    source_type: str | None = None
+    candidate_type: str | None = None
+    task: str = "next"
+    rank_shown: int | None = None
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class TransitionRequest(BaseModel):
+    user_id: str = "anonymous"
+    source_type: str
+    target_type: str
+
+
+def create_app(config: ServerConfig | None = None, service: RecommendationService | None = None) -> FastAPI:
+    config = config or ServerConfig.from_env()
+    service = service or RecommendationService(config)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if service.base is None:
+            service.start()
+        yield
+        service.close()
+
+    app = FastAPI(title="sorcery-runbook-recommender", version="1.0.0", lifespan=lifespan)
+    app.state.service = service
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        return {"status": "ok", "catalog_nodes": len(service.registry)}
+
+    @app.get("/v1/stats")
+    def stats() -> dict[str, Any]:
+        return service.stats()
+
+    @app.get("/v1/user/{user_id}/stats")
+    def user_stats(user_id: str) -> dict[str, Any]:
+        return service.user_stats(user_id)
+
+    @app.post("/v1/suggest/next")
+    def suggest_next(req: SuggestNextRequest, request: Request) -> dict[str, Any]:
+        return service.suggest_next(
+            req.user_id, req.source_type,
+            exclude_types=req.exclude_types, top_k=req.top_k, task=req.task,
+        )
+
+    @app.post("/v1/suggest/insertion")
+    def suggest_insertion(req: SuggestInsertionRequest) -> dict[str, Any]:
+        return service.suggest_insertion(
+            req.user_id, req.upstream_type, req.downstream_type, top_k=req.top_k,
+        )
+
+    @app.post("/v1/feedback")
+    def feedback(req: FeedbackRequest) -> dict[str, Any]:
+        return service.record_feedback(
+            req.user_id, req.kind, source_type=req.source_type,
+            candidate_type=req.candidate_type, task=req.task,
+            rank_shown=req.rank_shown, meta=req.meta,
+        )
+
+    @app.post("/v1/transition")
+    def transition(req: TransitionRequest) -> dict[str, Any]:
+        return service.record_transition(req.user_id, req.source_type, req.target_type)
+
+    return app

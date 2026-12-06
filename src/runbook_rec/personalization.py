@@ -66,7 +66,11 @@ class FeedbackStore:
 
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
-        self.db = sqlite3.connect(self.path)
+        # check_same_thread=False: the store is shared across ASGI worker
+        # threads. C-level sqlite serialization plus service-level locking
+        # around writes make this safe; Python 3.11+ sqlite3 is compiled
+        # in serialized threading mode on standard builds.
+        self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.executescript(SCHEMA)
         self.db.commit()
 
@@ -148,7 +152,12 @@ class PersonalizedSemanticTransfer(SemanticTransferRecommender):
       + user-affinity bonus — candidates near the user's usage centroid
     """
 
-    W_PERSONAL = 2.0
+    # Must exceed the maximum realistic base score (~4-5): when a user's
+    # personal ratio saturates at 1.0 ("every time I extend A, I choose X"),
+    # the habit dominates the global prior. Anything smaller caps how much
+    # a user can ever adapt their own copilot — a product bug measured in
+    # the server integration tests.
+    W_PERSONAL = 5.0
     W_GLOBAL = 1.0
     W_NEGATIVE = 0.5
     W_AFFINITY = 0.15

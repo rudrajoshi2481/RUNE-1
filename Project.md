@@ -661,3 +661,37 @@ this corpus size; (2) batch-512 costs ~1-2 points vs batch-64 on like-for-like
 runs, and 3x epochs does not recover it (0.670 — mild overfitting instead), so
 the gap is noise-scale, not step-count; (3) data volume/diversity remains the
 binding constraint, not model capacity — consistent with every prior ablation.
+
+## Production server (2026-12-06, evening)
+
+`src/runbook_rec/server/` — FastAPI service wrapping the validated system:
+semantic_transfer (next/branch) + type_markov composition (insertion) +
+FeedbackStore personalization. Config is entirely env-driven
+(`runbook_rec/server/config.py`).
+
+```
+RUNBOOK_CORPUS=data/share_runbooks/share_data_runbook \
+RUNBOOK_HUB_PACKAGES=data/hub_packages \
+RUNBOOK_STORE=/var/lib/sorcery/feedback.sqlite3 \
+.venv/bin/python src/serve.py            # listens on :8300
+```
+
+Endpoints: `POST /v1/suggest/next` (sibling exclusion for branches),
+`POST /v1/suggest/insertion`, `POST /v1/feedback`, `POST /v1/transition`,
+`GET /v1/stats`, `GET /v1/user/{id}/stats`, `GET /health`.
+`Dockerfile.recommender` + `requirements-serve.txt` build a CPU-only image —
+the serving path never trains, embeddings are inference-only.
+
+**Verified live** (962-node catalog, 3,346-transition prior): sensible docking
+suggestions with correct port wiring, 6.7ms mean latency, insertion returns
+valid middle nodes, 10x repeated wiring moves a sleeper candidate to top-1 for
+that user only (isolation confirmed), rejection penalties apply.
+
+Design decisions baked in:
+- `W_PERSONAL=5.0` — personal ratio must dominate the global prior when a
+  user's habit is unambiguous (found via integration test, was capped at 2.0)
+- confidence is relative-within-set, NOT calibrated probability — calibration
+  needs deployment feedback volume
+- insertion personalization deferred: type_markov composition stands (it beat
+  semantic there in research); per-user insertion is a follow-up
+- sqlite serialized mode + service lock; scaling path is store-per-user shards
