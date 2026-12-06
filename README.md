@@ -42,6 +42,11 @@ FeedbackStore                         — per-user events, recency-weighted,
 
 ## Run it
 
+The dataset (`data/rune1/`) is distributed separately — download it from
+the project Google Drive and place it at `data/rune1/` (it is gitignored;
+this repo is code-only). All research corpora and hub dumps are likewise
+local artifacts, not part of this repository.
+
 ```bash
 uv venv .venv && uv pip install --python .venv/bin/python -r requirements-serve.txt
 
