@@ -590,7 +590,15 @@ def _sigmoid(x: float) -> float:
     return z / (1.0 + z)
 
 
-def make_recommender(name: str) -> Recommender:
+def _apply_env_overrides(rec: Recommender) -> Recommender:
+    import os
+    epochs = os.environ.get("RUNBOOK_EPOCHS")
+    if epochs and hasattr(rec, "epochs"):
+        rec.epochs = int(epochs)
+    return rec
+
+
+def _make_recommender_impl(name: str) -> Recommender:
     if name == "neural_pair":
         from .neural import NeuralPairRecommender
 
@@ -629,3 +637,7 @@ def make_recommender(name: str) -> Recommender:
 
 
 MODEL_NAMES = ["popularity", "markov", "type_markov", "semantic_transfer", "ngram_markov", "logistic_pair", "neural_pair", "graph_neural", "semantic_graph_neural", "graph_gat", "semantic_graph_gat", "graph_gat_deep", "graph_gat_shallow", "graph_gcn_shallow", "graph_gcn_deep"]
+
+
+def make_recommender(name: str) -> Recommender:
+    return _apply_env_overrides(_make_recommender_impl(name))

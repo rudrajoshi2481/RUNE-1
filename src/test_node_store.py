@@ -308,7 +308,9 @@ class SemanticGraphRepresentationTests(unittest.TestCase):
             (query_row, "custom:test_rnaseq", 0.0),
         ]
         batch = model._collate(examples)
-        candidate_semantics = batch[6].detach().cpu()
+        # Collate now carries integer ids into the device-resident semantic
+        # table; resolving them must yield the same distinct dense vectors.
+        candidate_semantics = model.net.semantic_table[batch[6]].detach().cpu()
         self.assertGreater(float(candidate_semantics.norm()), 0.0)
         self.assertGreater(float((candidate_semantics[0] - candidate_semantics[1]).norm()), 0.1)
         ranking = model.rank_for_row(query_row, registry, top_k=None)
