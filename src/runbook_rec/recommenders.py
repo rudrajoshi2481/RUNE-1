@@ -402,6 +402,106 @@ class SemanticTransferRecommender(TypeAwareMarkovRecommender):
             + self.W_POPULARITY * popularity
         )
 
+    def rank(
+        self,
+        source_type: str,
+        registry: dict[str, dict[str, Any]] | None = None,
+        *,
+        top_k: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Vectorized fast path: one BLAS multiply instead of ~400k python ops.
+
+        The python-per-candidate scoring loop costs ~1.5s per source on the
+        full catalog because transfer/prior evidence loop over every observed
+        target. Those loops are dot products in disguise — this implementation
+        computes the whole candidate x target similarity block in one matrix
+        multiply. Falls back to the reference loop whenever the fast path's
+        preconditions are not met (missing embeddings, nonzero experimental
+        weights), so behavior is identical by construction.
+        """
+        reg = registry or self.registry
+        cache_key = (source_type, id(reg))
+        cached = self._rank_cache.get(cache_key)
+        if cached is not None:
+            self._rank_cache.move_to_end(cache_key)
+            return list(cached[:top_k] if top_k else cached)
+
+        fast_ok = (
+            self.embedding_matrix is not None
+            and np is not None
+            and source_type in self.embedding_index
+            and not self.W_SRC_EXP and not self.W_PACK
+            and not self.W_EXACTPORT and not self.W_POPULARITY
+        )
+        if not fast_ok:
+            return super().rank(source_type, registry, top_k=top_k)
+
+        keys = list(reg)
+        observed_targets = sorted(self.target_counts)
+        target_rows = [self.embedding_index.get(t) for t in observed_targets]
+        t_valid = [r for r in target_rows if r is not None]
+        source_total = self.source_counts[source_type]
+
+        if not t_valid:
+            return super().rank(source_type, registry, top_k=top_k)
+
+        import numpy as _np
+        emb = self.embedding_matrix
+        T = emb[_np.array(t_valid)]
+        valid_targets = [t for t, r in zip(observed_targets, target_rows) if r is not None]
+        cond_vec = _np.array([
+            (self.pair_counts[(source_type, t)] / source_total if source_total else 0.0)
+            for t in valid_targets
+        ], dtype=_np.float64)
+        prior_vec = _np.array([
+            (self.target_counts[t] / self.total_transitions if self.total_transitions else 0.0)
+            for t in valid_targets
+        ], dtype=_np.float64)
+
+        src_row = emb[self.embedding_index[source_type]]
+        rows = []
+        # batch candidates in one matrix product per chunk (memory-friendly)
+        chunk = 512
+        cand_rows_all = [self.embedding_index.get(k) for k in keys]
+        sim_power = getattr(self, "SIM_POWER", 2.0)
+        for start in range(0, len(keys), chunk):
+            chunk_keys = keys[start : start + chunk]
+            chunk_rows = cand_rows_all[start : start + chunk]
+            present = [i for i, r in enumerate(chunk_rows) if r is not None]
+            if present:
+                C = emb[_np.array([chunk_rows[i] for i in present])]
+                cos = C @ T.T
+                sims = _np.clip((cos + 1.0) / 2.0, 0.0, 1.0)
+                transferred = (sims ** sim_power) @ cond_vec
+                tprior = sims @ prior_vec
+                direct = _np.clip((C @ src_row + 1.0) / 2.0, 0.0, 1.0)
+            for local_i, candidate_type in enumerate(chunk_keys):
+                entry = reg[candidate_type]
+                if not structurally_possible(self.registry.get(source_type) or {}, entry):
+                    continue
+                if candidate_type == source_type and not self.pair_counts[(source_type, candidate_type)]:
+                    rows.append({"type": candidate_type, "label": entry.get("label") or candidate_type, "score": 0.0})
+                    continue
+                exact = (self.pair_counts[(source_type, candidate_type)] / source_total) if source_total else 0.0
+                compat = max_port_compatibility(self.registry.get(source_type) or {}, entry)
+                if local_i in present:
+                    pi = present.index(local_i)
+                    score = (
+                        self.W_EXACT * exact
+                        + self.W_TRANSFER * float(transferred[pi])
+                        + self.W_COMPAT * compat
+                        + self.W_DIRECT * float(direct[pi])
+                        + self.W_PRIOR * float(tprior[pi])
+                    )
+                else:
+                    score = self.score(source_type, candidate_type)  # rare lexical fallback
+                rows.append({"type": candidate_type, "label": entry.get("label") or candidate_type, "score": score})
+        rows.sort(key=lambda row: (-row["score"], row["type"]))
+        self._rank_cache[cache_key] = rows
+        if len(self._rank_cache) > self._rank_cache_size:
+            self._rank_cache.popitem(last=False)
+        return list(rows[:top_k] if top_k else rows)
+
     def source_expanded_evidence(self, source_type: str, candidate_type: str) -> float:
         """Transition evidence borrowed from semantically similar *sources*.
 

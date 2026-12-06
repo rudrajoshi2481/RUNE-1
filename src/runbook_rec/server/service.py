@@ -114,18 +114,31 @@ class RecommendationService:
     ) -> dict[str, Any]:
         if source_type not in self.registry:
             return {"error": "unknown_source_type", "source_type": source_type, "suggestions": []}
-        model = self._user_model(user_id)
+        user = self._user_model(user_id)
         top_k = min(top_k or self.config.default_top_k, self.config.max_top_k)
         exclude = set(exclude_types or [])
-        # Fetch deep enough that exclusions still leave top_k rows.
-        rows = model.rank(source_type, self.registry, top_k=None)
+        # Shared-base + per-user-delta architecture (stress-test driven):
+        # the base ranking is user-independent, so it is computed once per
+        # source GLOBALLY and shared across all users through the base
+        # model's rank cache. Personalization is an additive delta — cheap
+        # dict lookups — applied per user afterwards. Rows are copied before
+        # mutation because rank() returns cache-shared dicts.
+        base_rows = self.base.rank(source_type, self.registry, top_k=None)
+        adjusted = []
+        for row in base_rows:
+            base_score = row["score"]
+            if base_score <= 0:
+                continue  # forbidden/impossible — feedback may not resurrect
+            score = base_score + user.personalization_delta(source_type, row["type"])
+            adjusted.append({"type": row["type"], "label": row["label"], "score": score})
+        adjusted.sort(key=lambda r: (-r["score"], r["type"]))
         out = []
-        for row in rows:
+        for row in adjusted:
             if row["type"] in exclude:
                 continue
             if row["score"] <= 0:
                 continue
-            out.append(self._decorate(model, source_type, row))
+            out.append(self._decorate(self.base, source_type, row))
             if len(out) >= top_k:
                 break
         self._normalize_confidence(out)

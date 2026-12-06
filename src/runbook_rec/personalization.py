@@ -71,6 +71,12 @@ class FeedbackStore:
         # around writes make this safe; Python 3.11+ sqlite3 is compiled
         # in serialized threading mode on standard builds.
         self.db = sqlite3.connect(self.path, check_same_thread=False)
+        # WAL + busy_timeout: multi-process deployments (uvicorn workers) share
+        # this file. WAL permits concurrent readers during writes; the busy
+        # timeout converts lock collisions into brief waits instead of errors.
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA busy_timeout=5000")
+        self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)
         self.db.commit()
 
@@ -192,10 +198,14 @@ class PersonalizedSemanticTransfer(SemanticTransferRecommender):
                 norm = float(np.linalg.norm(centroid)) or 1.0
                 self.affinity = centroid / norm
 
-    def score(self, source_type: str, candidate_type: str) -> float:
-        base = super().score(source_type, candidate_type)
-        if base == 0.0:
-            return 0.0
+    def personalization_delta(self, source_type: str, candidate_type: str) -> float:
+        """The user-specific additive adjustment, independent of base cost.
+
+        Cheap by design: dict lookups plus at most one small dot product.
+        The serving layer adds this to globally-cached base scores, so the
+        expensive user-independent ranking is computed once per source for
+        ALL users instead of once per user per source.
+        """
         pair = (source_type, candidate_type)
         total = self.personal_totals.get(source_type, 0.0)
         personal = self.personal_counts.get(pair, 0.0) / total if total else 0.0
@@ -208,12 +218,17 @@ class PersonalizedSemanticTransfer(SemanticTransferRecommender):
             vec = self.embedding_matrix[self.embedding_index[candidate_type]]
             affinity = max(0.0, float(np.dot(self.affinity, vec)))
         return (
-            base
-            + self.W_PERSONAL * personal
+            self.W_PERSONAL * personal
             + self.W_GLOBAL * global_term
             - self.W_NEGATIVE * negative
             + self.W_AFFINITY * affinity
         )
+
+    def score(self, source_type: str, candidate_type: str) -> float:
+        base = super().score(source_type, candidate_type)
+        if base == 0.0:
+            return 0.0
+        return base + self.personalization_delta(source_type, candidate_type)
 
 
 def build_store_schema_doc() -> str:
