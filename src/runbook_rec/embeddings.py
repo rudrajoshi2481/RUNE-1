@@ -140,8 +140,20 @@ def embeddings_available() -> bool:
     return torch is not None and AutoTokenizer is not None and AutoModel is not None
 
 
-def get_minilm_embedder() -> MiniLMEmbedder:
+def get_minilm_embedder(cache_path: str | Path | None = None) -> MiniLMEmbedder:
+    """Process-wide embedder singleton.
+
+    RUNBOOK_CACHE_DIR redirects the cache out of the research trash dir for
+    production deployments; an explicit cache_path wins over everything.
+    The first call fixes the singleton — configure before first use.
+    """
     global _EMBEDDER
     if _EMBEDDER is None:
-        _EMBEDDER = MiniLMEmbedder()
+        import os
+        chosen = cache_path
+        if chosen is None:
+            cache_dir = os.environ.get("RUNBOOK_CACHE_DIR")
+            if cache_dir:
+                chosen = Path(cache_dir) / "minilm.sqlite3"
+        _EMBEDDER = MiniLMEmbedder(cache_path=chosen) if chosen else MiniLMEmbedder()
     return _EMBEDDER

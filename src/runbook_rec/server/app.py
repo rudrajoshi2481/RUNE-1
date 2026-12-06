@@ -65,7 +65,7 @@ def create_app(config: ServerConfig | None = None, service: RecommendationServic
         yield
         service.close()
 
-    app = FastAPI(title="sorcery-runbook-recommender", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="RUNE-1", version="1.0.0", description="Runbook Understanding & Next-node Engine — workflow recommendation service", lifespan=lifespan)
     app.state.service = service
 
     # server-side latency observability — authoritative under load because it

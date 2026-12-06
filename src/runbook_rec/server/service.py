@@ -26,11 +26,16 @@ import threading
 import time
 from typing import Any
 
+import json
+from pathlib import Path
+
 from ..experiment import preprocess_corpus
 from ..hub_catalog import hub_registry
+from ..hub_client import resolve_catalog_dir
 from ..insertion import InsertionRecommender
-from ..personalization import FeedbackStore, PersonalizedSemanticTransfer
+from ..personalization import PersonalizedSemanticTransfer
 from ..recommenders import SemanticTransferRecommender
+from ..storage import open_feedback_store
 from ..studio_catalog import merge_registry
 from .config import ServerConfig
 
@@ -39,7 +44,8 @@ class RecommendationService:
     def __init__(self, config: ServerConfig) -> None:
         self.config = config
         self.lock = threading.RLock()
-        self.store = FeedbackStore(config.store_path)
+        self.store = open_feedback_store(config.store_path)
+        Path(config.cache_dir).mkdir(parents=True, exist_ok=True)
         self.base: SemanticTransferRecommender | None = None
         self.insertion: InsertionRecommender | None = None
         self.registry: dict[str, dict[str, Any]] = {}
@@ -50,15 +56,33 @@ class RecommendationService:
 
     # ------------------------------------------------------------ startup
     def start(self) -> None:
-        """Load corpus + catalog, fit prior models. Called once at boot."""
+        """Load dataset/corpus + catalog, fit prior models. Called once at boot.
+
+        Input resolution order:
+          1. RUNBOOK_DATASET — the standardized artifact (production path)
+          2. raw corpus + hub catalog (research/training path)
+        The hub catalog itself resolves live-url -> cache -> static dump.
+        """
         transitions: list[dict[str, Any]] = []
         registry: dict[str, dict[str, Any]] = {}
-        if self.config.corpus_paths:
-            transitions, registry, stats, _graphs = preprocess_corpus(self.config.corpus_paths)
-            self.corpus_stats = stats
-        if self.config.hub_packages:
-            hub = hub_registry(self.config.hub_packages)
-            registry = merge_registry(registry, hub) if registry else hub
+        self.boot_log: list[str] = []
+
+        if self.config.dataset_dir:
+            transitions, registry = self._load_dataset(self.config.dataset_dir)
+            self.corpus_stats = {"dataset": self.config.dataset_dir, "transitions": len(transitions), "catalog_nodes": len(registry)}
+        else:
+            if self.config.corpus_paths:
+                transitions, registry, stats, _graphs = preprocess_corpus(self.config.corpus_paths)
+                self.corpus_stats = stats
+            catalog_dir, messages = resolve_catalog_dir(
+                hub_url=self.config.hub_url,
+                cache_dir=self.config.cache_dir,
+                static_dump=self.config.hub_packages,
+            )
+            self.boot_log.extend(messages)
+            if catalog_dir:
+                hub = hub_registry(catalog_dir)
+                registry = merge_registry(registry, hub) if registry else hub
         self.registry = registry
         self.transitions = transitions
 
@@ -69,6 +93,23 @@ class RecommendationService:
         insertion = InsertionRecommender("type_markov")
         insertion.fit(transitions, registry)
         self.insertion = insertion
+
+    @staticmethod
+    def _load_dataset(dataset_dir: str) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+        """Load the standardized RUNE dataset artifact (catalog + transitions)."""
+        root = Path(dataset_dir)
+        registry: dict[str, dict[str, Any]] = {}
+        with (root / "catalog.jsonl").open(encoding="utf-8") as fh:
+            for line in fh:
+                entry = json.loads(line)
+                node_type = entry.pop("type", None)
+                if node_type:
+                    registry[node_type] = entry
+        transitions: list[dict[str, Any]] = []
+        with (root / "transitions.jsonl").open(encoding="utf-8") as fh:
+            for line in fh:
+                transitions.append(json.loads(line))
+        return transitions, registry
 
     # -------------------------------------------------------- user models
     def _user_model(self, user_id: str) -> PersonalizedSemanticTransfer:
@@ -245,6 +286,8 @@ class RecommendationService:
 
     def stats(self) -> dict[str, Any]:
         return {
+            "boot_log": getattr(self, "boot_log", []),
+            "store_backend": type(self.store).__name__,
             "uptime_s": round(time.time() - self.started_at, 1),
             "catalog_nodes": len(self.registry),
             "prior_transitions": len(getattr(self, "transitions", [])),
