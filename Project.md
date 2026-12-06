@@ -619,3 +619,13 @@ Compare semantic_transfer trained on real data: acc@1 0.506. The generated corpu
 **Context-aware scoring negative result.** Naive boost from mean similarity to other nodes in the workflow initially appeared to give +18 acc@1 points — but that was label leakage (the true target's type was itself part of the context). Corrected for leakage (target excluded, deployment-realistic), the boost HURTS acc@1 (0.506 → 0.392). Workflows are too heterogeneous for mean-similarity context; same popularity-collapse failure mode as source expansion. Documented as a cautionary example of evaluation hygiene.
 
 **AST extraction (`src/runbook_rec/ast_features.py`).** Proper AST parsing replaces regex extraction: 196/196 scripts parse; 78/196 yield inferred output dtypes from write operations. Input dtypes are NOT recoverable from code alone (0/196) because input paths arrive via runtime parameter bindings — they must be mined from runbook param values instead.
+
+**Transfer validation corrected by node kind (user hypothesis confirmed).** Splitting real holdout targets by kind reveals the pessimistic aggregate was dominated by script/system targets:
+
+| target kind | n | type_markov acc@1/acc@3 | semantic_transfer acc@1/acc@3 |
+|---|---:|---|---|
+| catalog (clone from hub) | 167 | 0.305 / **0.814** | 0.311 / 0.689 |
+| bespoke script | 182 | 0.071 / 0.385 | 0.126 / 0.203 |
+| system io | 42 | 0.000 / 0.000 | 0.000 / 0.000 |
+
+For the realistic deployment scenario — typical users cloning catalog nodes — generated-only training transfers at 81% acc@3 with ZERO real training data. The power-user corpus (half bespoke scripts) exaggerated the domain-shift verdict. Remaining gaps: script targets need real usage data or code-understanding; sys:io nodes are absent from generated corpus entirely (generation gap — include write/output terminal nodes in generation prompts).
