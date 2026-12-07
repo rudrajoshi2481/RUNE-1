@@ -1,0 +1,11 @@
+# Production serving requirements — torch-free.
+# The model bundle carries precomputed embeddings, so neither torch nor
+# transformers is needed at runtime (proven in test_model_bundle.py).
+# Image size drops ~400MB torch + ~300MB transformers to near-zero overhead.
+numpy==2.2.6
+fastapi==0.115.6
+uvicorn==0.32.1
+# Shared multi-instance feedback store (RDS PostgreSQL). Required in prod.
+psycopg[binary]==3.2.3
+# Optional per-user canvas archive (RUNBOOK_S3_BUCKET). Hot path stays PG.
+boto3==1.35.99

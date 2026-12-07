@@ -6,6 +6,9 @@ Endpoints (all under /v1):
   POST /v1/suggest/wiring     edge prediction over existing-node pairs
   POST /v1/feedback           impression/accept/reject/ignore events
   POST /v1/transition         a real wired edge (strongest learning signal)
+  POST /v1/canvas/snapshot    full-canvas snapshot upsert (training-ready graphs)
+  GET  /v1/canvas/{u}/{c}     retrieve one stored canvas snapshot
+  POST /v1/execution          workflow run outcome (success/failed/...) — ground truth
   GET  /v1/user/{id}/stats    per-user learning state
   GET  /v1/stats              service + catalog state
   GET  /health                liveness probe
@@ -79,6 +82,9 @@ class FeedbackRequest(BaseModel):
     # wiring prediction; type pairs alone can never teach it.
     source_port: str | None = None
     target_port: str | None = None
+    # The canvas this event happened in — the join key that lets retraining
+    # reconstruct what surrounded the suggestion. Optional, high value.
+    canvas_id: str | None = None
     meta: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -88,6 +94,32 @@ class TransitionRequest(BaseModel):
     target_type: str
     source_port: str | None = None
     target_port: str | None = None
+    canvas_id: str | None = None
+
+
+class ExecutionRequest(BaseModel):
+    user_id: str = "anonymous"
+    # Should match the canvas_id used in snapshots so run outcomes join
+    # against the exact graph version that was executed.
+    canvas_id: str | None = None
+    status: str  # success | failed | partial | cancelled
+    runtime_s: float | None = None
+    error: str | None = None
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class CanvasSnapshotRequest(BaseModel):
+    user_id: str = "anonymous"
+    # Client-owned stable identity of the canvas file (uuid, hash, studio
+    # document id — the server never invents one). Re-saving the same canvas
+    # updates the stored row in place; the checksum dedupes no-op saves.
+    canvas_id: str
+    title: str | None = None
+    # The complete canvas in runbook format: {"id": ..., "name": ...,
+    # "nodes": [{"id", "ref", "origin", "label", "params", "in", "out", ...}],
+    # "edges": [{"from": "node.port", "to": "node.port"}]}. Stored verbatim,
+    # so snapshots export directly as training-ready .runbook files.
+    graph: dict[str, Any]
 
 
 def create_app(config: ServerConfig | None = None, service: RecommendationService | None = None) -> FastAPI:
@@ -147,6 +179,15 @@ def create_app(config: ServerConfig | None = None, service: RecommendationServic
     def stats() -> dict[str, Any]:
         return service.stats()
 
+    @app.get("/v1/admin/analytics")
+    def admin_analytics(since: float | None = None) -> dict[str, Any]:
+        """Real-time feedback analytics for admins — KPIs, funnel, scorecard,
+        coverage gaps, canvas/execution stats, and where the data lives.
+        Optional `since` (unix seconds) windows event-derived metrics."""
+        return service.analytics(since=since)
+
+
+
     @app.get("/v1/user/{user_id}/stats")
     def user_stats(user_id: str) -> dict[str, Any]:
         return service.user_stats(user_id)
@@ -184,6 +225,7 @@ def create_app(config: ServerConfig | None = None, service: RecommendationServic
             candidate_type=req.candidate_type, task=req.task,
             rank_shown=req.rank_shown,
             source_port=req.source_port, target_port=req.target_port,
+            canvas_id=req.canvas_id,
             meta=req.meta,
         )
 
@@ -192,6 +234,22 @@ def create_app(config: ServerConfig | None = None, service: RecommendationServic
         return service.record_transition(
             req.user_id, req.source_type, req.target_type,
             source_port=req.source_port, target_port=req.target_port,
+            canvas_id=req.canvas_id,
         )
+
+    @app.post("/v1/execution")
+    def execution(req: ExecutionRequest) -> dict[str, Any]:
+        return service.record_execution(
+            req.user_id, req.canvas_id, req.status,
+            runtime_s=req.runtime_s, error=req.error, meta=req.meta,
+        )
+
+    @app.post("/v1/canvas/snapshot")
+    def canvas_snapshot(req: CanvasSnapshotRequest) -> dict[str, Any]:
+        return service.save_canvas(req.user_id, req.canvas_id, req.title, req.graph)
+
+    @app.get("/v1/canvas/{user_id}/{canvas_id}")
+    def canvas_get(user_id: str, canvas_id: str) -> dict[str, Any]:
+        return service.get_canvas(user_id, canvas_id)
 
     return app

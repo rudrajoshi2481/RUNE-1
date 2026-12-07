@@ -1,0 +1,9 @@
+{
+  "name": "rune1-recommender",
+  "built": "2026-12-07T17:32:36Z",
+  "contents": {
+    "model_bundle/": "precomputed model - server input, set RUNBOOK_MODEL_BUNDLE",
+    "deploy/": "Dockerfile.slim, compose, nginx, env template, README",
+    "README.md": "production runbook"
+  }
+}

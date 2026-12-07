@@ -1,6 +1,0 @@
-torch==2.5.1
-numpy==2.2.6
-transformers==4.46.3
-fastapi==0.115.6
-uvicorn==0.32.1
-# optional, multi-instance shared store: psycopg[binary]==3.2.3

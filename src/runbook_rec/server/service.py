@@ -13,17 +13,20 @@ Deployment shape (validated in the research phase):
   - global cross-user evidence is compressed and bounded so no single
     user can destabilize another's rankings
 
-Threading: one RLock guards the SQLite connection and the user-model
-registry. Scoring itself is read-only over immutable fitted state, so the
-lock is never held during ranking math. At single-machine Studio scale
-(one user per backend) this is far beyond sufficient; the scaling path is
-a store-per-user shard, documented in Project.md.
+Threading: a process-wide RLock still guards store writes that touch
+shared tables, but per-user locks isolate personalization cache so
+concurrent users on one replica never share mutable model state.
+Multi-instance: shared Postgres (RUNBOOK_STORE) is the source of truth;
+in-memory caches are ephemeral. Canvas snapshots optionally archive to
+S3 under users/{uid}/canvases/{canvas_id}/ after PG commit.
 """
 
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
+from collections import OrderedDict
 from typing import Any
 
 import json
@@ -35,6 +38,7 @@ from ..hub_client import resolve_catalog_dir
 from ..insertion import InsertionRecommender
 from ..personalization import PersonalizedSemanticTransfer
 from ..recommenders import SemanticTransferRecommender, structurally_possible
+from ..s3_backup import CanvasS3Backup
 from ..storage import open_feedback_store
 from ..studio_catalog import merge_registry
 from .config import ServerConfig
@@ -44,28 +48,57 @@ class RecommendationService:
     def __init__(self, config: ServerConfig) -> None:
         self.config = config
         self.lock = threading.RLock()
+        self._user_locks: dict[str, threading.RLock] = {}
+        self._user_locks_guard = threading.Lock()
         self.store = open_feedback_store(config.store_path)
         Path(config.cache_dir).mkdir(parents=True, exist_ok=True)
+        self.s3 = CanvasS3Backup(
+            bucket=config.s3_bucket,
+            prefix=config.s3_prefix,
+            region=config.s3_region,
+        )
         self.base: SemanticTransferRecommender | None = None
         self.insertion: InsertionRecommender | None = None
         self.registry: dict[str, dict[str, Any]] = {}
         self.corpus_stats: dict[str, Any] = {}
         self.started_at = time.time()
         # user_id -> (model, built_ts). Dropped on any feedback write.
-        self._user_models: dict[str, tuple[PersonalizedSemanticTransfer, float]] = {}
+        self._user_models: OrderedDict[str, tuple[PersonalizedSemanticTransfer, float]] = OrderedDict()
+        self._probed_at: dict[str, float] = {}
 
     # ------------------------------------------------------------ startup
     def start(self) -> None:
-        """Load dataset/corpus + catalog, fit prior models. Called once at boot.
+        """Load the model into serving state. Called once at boot.
 
         Input resolution order:
-          1. RUNBOOK_DATASET — the standardized artifact (production path)
-          2. raw corpus + hub catalog (research/training path)
+          1. RUNBOOK_MODEL_BUNDLE — precomputed fitted artifact (production):
+             load, no fitting, no torch, boot in ~1s
+          2. RUNBOOK_DATASET — the standardized artifact: fit at boot (dev)
+          3. raw corpus + hub catalog (research/training path)
         The hub catalog itself resolves live-url -> cache -> static dump.
         """
         transitions: list[dict[str, Any]] = []
         registry: dict[str, dict[str, Any]] = {}
         self.boot_log: list[str] = []
+
+        if self.config.model_bundle:
+            from ..model_bundle import load_bundle
+            base, insertion, registry, manifest = load_bundle(self.config.model_bundle)
+            self.registry = registry
+            self.transitions = []
+            self.base = base
+            self.insertion = insertion
+            self.corpus_stats = {
+                "model_bundle": self.config.model_bundle,
+                "bundle_created_ts": manifest.get("created_ts"),
+                "transitions": manifest.get("total_transitions"),
+                "catalog_nodes": len(registry),
+            }
+            self.boot_log.append(
+                f"model bundle loaded (created {time.strftime('%Y-%m-%d %H:%M', time.localtime(manifest.get('created_ts') or 0))}, "
+                f"{manifest.get('catalog_nodes')} nodes, embeddings={'yes' if manifest.get('has_embeddings') else 'NO'})"
+            )
+            return
 
         if self.config.dataset_dir:
             transitions, registry = self._load_dataset(self.config.dataset_dir)
@@ -119,11 +152,26 @@ class RecommendationService:
         embedding matrix) and layers personal/global feedback on top. Cache
         entries are dropped the moment new feedback arrives for that user,
         and expire after the configured TTL for cross-process freshness.
+
+        Cross-instance freshness: a write that landed on ANOTHER instance
+        cannot invalidate this instance's cache, so a hit is re-validated
+        against the store at most every freshness_probe_s (one indexed
+        max(ts) query): any event newer than the cached build forces a
+        rebuild. The full TTL remains the backstop for clock skew and for
+        writes that committed just after a build began.
         """
         with self.lock:
+            now = time.time()
             cached = self._user_models.get(user_id)
-            if cached and (time.time() - cached[1]) < self.config.user_cache_ttl_s:
-                return cached[0]
+            if cached and (now - cached[1]) < self.config.user_cache_ttl_s:
+                if (now - self._probed_at.get(user_id, 0.0)) < self.config.freshness_probe_s:
+                    self._user_models.move_to_end(user_id)
+                    return cached[0]
+                self._probed_at[user_id] = now
+                last_write = self.store.last_event_ts(user_id)
+                if last_write is None or last_write <= cached[1]:
+                    self._user_models.move_to_end(user_id)
+                    return cached[0]
             model = PersonalizedSemanticTransfer(self.store, user_id)
             # Inherit the base fit: counts, embeddings, registry, catalog.
             base_dict = self.base.__dict__ if self.base else {}
@@ -136,12 +184,19 @@ class RecommendationService:
             model.negatives = type(model.negatives)()
             model.affinity = None
             model.load_feedback()
-            self._user_models[user_id] = (model, time.time())
+            built = time.time()
+            self._user_models[user_id] = (model, built)
+            self._user_models.move_to_end(user_id)
+            self._probed_at[user_id] = built
+            while len(self._user_models) > self.config.max_cached_users:
+                evicted, _ = self._user_models.popitem(last=False)
+                self._probed_at.pop(evicted, None)
             return model
 
     def invalidate_user(self, user_id: str) -> None:
         with self.lock:
             self._user_models.pop(user_id, None)
+            self._probed_at.pop(user_id, None)
 
     # ---------------------------------------------------------- endpoints
     def suggest_next(
@@ -379,6 +434,7 @@ class RecommendationService:
         rank_shown: int | None = None,
         source_port: str | None = None,
         target_port: str | None = None,
+        canvas_id: str | None = None,
         meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if kind not in {"impression", "accept", "reject", "ignore", "insert", "delete"}:
@@ -393,22 +449,24 @@ class RecommendationService:
             meta.setdefault("source_port", source_port)
         if target_port:
             meta.setdefault("target_port", target_port)
+        # canvas_id links the event to the workflow it happened in — the
+        # join key that lets retraining reconstruct suggestion context.
+        canvas_id = canvas_id or meta.get("canvas_id")
+        if canvas_id:
+            meta.setdefault("canvas_id", canvas_id)
         reinforced = False
         with self.lock:
-            self.store.log_event(
-                user_id, kind, source_type=source_type, candidate_type=candidate_type,
-                task=task, rank_shown=rank_shown, meta=meta,
-            )
             # Accept reinforcement (suggestion.md contract): an accept is a
             # strong positive — the suggestion materialized as a real wired
             # branch — so it must reinforce the transition AND the specific
             # port wiring, not just the analytics table.
-            # Double-count guard: clients that ALSO fire /v1/transition for
-            # the same edge do so within the same gesture, so a very recent
-            # transition for this exact pair means the evidence is already
-            # counted. Clients must still send exactly one channel per edge;
-            # the guard only absorbs ordering accidents, it is not a license
-            # to double-report.
+            # Double-count guard, both orderings: a transition logged just
+            # before this accept means the edge is already counted (checked
+            # here); an accept that reinforced just before a later
+            # /v1/transition is recognized there via the event's
+            # "reinforced" tag. Clients must still send exactly one channel
+            # per edge; the guard only absorbs ordering accidents, it is not
+            # a license to double-report.
             if kind == "accept" and source_type and candidate_type:
                 last = self.store.last_transition_ts(user_id, source_type, candidate_type)
                 if last is None or (time.time() - last) > self.config.accept_reinforce_window_s:
@@ -417,6 +475,11 @@ class RecommendationService:
                         source_port=source_port, target_port=target_port,
                     )
                     reinforced = True
+                    meta["reinforced"] = True
+            self.store.log_event(
+                user_id, kind, source_type=source_type, candidate_type=candidate_type,
+                task=task, rank_shown=rank_shown, meta=meta,
+            )
             self.invalidate_user(user_id)
         return {"ok": True, "reinforced": reinforced}
 
@@ -428,13 +491,19 @@ class RecommendationService:
         *,
         source_port: str | None = None,
         target_port: str | None = None,
+        canvas_id: str | None = None,
     ) -> dict[str, Any]:
         """A real wired edge: the strongest learning signal there is.
 
         Ports are optional but precious: without them the edge teaches only
         type-level statistics and is useless for retraining port prediction.
+        canvas_id is optional but valuable: it links the edge to its workflow
+        so retraining can reconstruct per-canvas context and ordering.
         """
         with self.lock:
+            window_start = time.time() - self.config.accept_reinforce_window_s
+            if self.store.recent_reinforced_accept(user_id, source_type, target_type, window_start):
+                return {"ok": True, "deduped": True}
             self.store.log_transition(
                 user_id, source_type, target_type,
                 source_port=source_port, target_port=target_port,
@@ -444,12 +513,122 @@ class RecommendationService:
                 meta["source_port"] = source_port
             if target_port:
                 meta["target_port"] = target_port
+            if canvas_id:
+                meta["canvas_id"] = canvas_id
             self.store.log_event(
                 user_id, "accept", source_type=source_type, candidate_type=target_type,
                 task="wired", meta=meta,
             )
             self.invalidate_user(user_id)
         return {"ok": True}
+
+    def record_execution(
+        self,
+        user_id: str,
+        canvas_id: str | None,
+        status: str,
+        *,
+        runtime_s: float | None = None,
+        error: str | None = None,
+        meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """A workflow run outcome — the ground truth of whether what users
+        build actually works. Training uses this to weight/filter examples:
+        edges from failing workflows are weaker evidence than edges from
+        workflows that ran clean, and systematic failures of a pattern are
+        negative evidence no clickstream can supply."""
+        if status not in {"success", "failed", "partial", "cancelled"}:
+            return {"error": "unknown_status", "status": status,
+                    "valid": ["success", "failed", "partial", "cancelled"]}
+        if error is not None and len(error) > 2000:
+            error = error[:2000]
+        user_id = (user_id or "anonymous").strip() or "anonymous"
+        with self.lock:
+            self.store.log_execution(
+                user_id, canvas_id, status,
+                runtime_s=runtime_s, error=error, meta=meta,
+            )
+        return {"ok": True}
+
+    # ------------------------------------------------------------ canvases
+    def save_canvas(
+        self,
+        user_id: str,
+        canvas_id: str,
+        title: str | None,
+        graph: Any,
+    ) -> dict[str, Any]:
+        """Store a full-canvas snapshot under (user_id, canvas_id).
+
+        Upsert semantics: re-saving the same canvas updates one row in place
+        — no copy accretion — and a checksum over the canonical JSON dedupes
+        debounced re-saves that change nothing (status 'unchanged', no
+        version bump). The graph is stored verbatim in runbook format, so
+        snapshots export directly as training-ready .runbook files.
+
+        Validation is deliberately structural, not semantic: unknown node
+        types are fine (brand-new custom nodes are exactly what we want to
+        learn about), but the payload must be a runbook-shaped object —
+        dict with list-valued nodes/edges when present — and small enough
+        that a malicious or buggy client cannot fill the store.
+        """
+        user_id = (user_id or "anonymous").strip() or "anonymous"
+        if len(user_id) > 128:
+            return {"error": "user_id_too_long"}
+        canvas_id = (canvas_id or "").strip()
+        if not canvas_id:
+            return {"error": "missing_canvas_id"}
+        if len(canvas_id) > 128:
+            return {"error": "canvas_id_too_long"}
+        if title is not None and len(title) > 512:
+            title = title[:512]
+        if not isinstance(graph, dict):
+            return {"error": "invalid_graph", "detail": "graph must be a JSON object"}
+        for key in ("nodes", "edges"):
+            if key in graph and not isinstance(graph[key], list):
+                return {"error": "invalid_graph", "detail": f"graph.{key} must be a list"}
+        canonical = json.dumps(graph, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        size = len(canonical.encode("utf-8"))
+        if size > self.config.max_canvas_bytes:
+            return {"error": "canvas_too_large", "bytes": size, "max_bytes": self.config.max_canvas_bytes}
+        checksum = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        nodes = graph.get("nodes") or []
+        edges = graph.get("edges") or []
+        with self.lock:
+            status, version = self.store.upsert_canvas(
+                user_id, canvas_id, title, canonical, checksum, len(nodes), len(edges),
+            )
+        # Durable per-user archive (best-effort). PG already committed.
+        self.s3.put_snapshot_async(
+            user_id,
+            canvas_id,
+            version=version,
+            checksum=checksum,
+            graph=graph,
+            title=title,
+            status=status,
+        )
+        return {
+            "ok": True,
+            "status": status,
+            "canvas_id": canvas_id,
+            "version": version,
+            "checksum": checksum,
+            "node_count": len(nodes),
+            "edge_count": len(edges),
+            "s3_backup": self.s3.enabled,
+        }
+
+    def get_canvas(self, user_id: str, canvas_id: str) -> dict[str, Any]:
+        row = self.store.get_canvas((user_id or "anonymous").strip() or "anonymous", (canvas_id or "").strip())
+        if row is None:
+            return {"error": "not_found", "canvas_id": canvas_id}
+        row = dict(row)
+        try:
+            row["graph"] = json.loads(row.pop("graph_json"))
+        except (json.JSONDecodeError, TypeError):
+            row["graph"] = None
+        return row
 
     # ------------------------------------------------------------ helpers
     def _decorate(self, model, source_type: str, row: dict[str, Any]) -> dict[str, Any]:
@@ -478,6 +657,10 @@ class RecommendationService:
         return bool(model and model[0].personal_counts)
 
     def stats(self) -> dict[str, Any]:
+        try:
+            canvases = self.store.canvas_count()
+        except Exception:
+            canvases = None
         return {
             "boot_log": getattr(self, "boot_log", []),
             "store_backend": type(self.store).__name__,
@@ -485,6 +668,7 @@ class RecommendationService:
             "catalog_nodes": len(self.registry),
             "prior_transitions": len(getattr(self, "transitions", [])),
             "active_users": len(self._user_models),
+            "canvases_stored": canvases,
             "corpus": self.corpus_stats,
         }
 
@@ -497,6 +681,15 @@ class RecommendationService:
             "transitions_logged": len(rows),
             "personalized": bool(rows),
         }
+
+    def analytics(self, since: float | None = None) -> dict[str, Any]:
+        """Real-time admin analytics over the feedback store — the dashboard
+        as a queryable surface. Coverage gaps are computed against the live
+        catalog so they reflect what THIS model knows."""
+        from runbook_rec.server.analytics import collect
+        known_types = set(self.registry)
+        known_pairs = set(self.base.pair_counts) if self.base is not None else set()
+        return collect(self.store, known_types, known_pairs, self.registry, since=since)
 
     def close(self) -> None:
         self.store.close()

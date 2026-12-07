@@ -1,0 +1,49 @@
+# RUNE-1 production-shaped stack: postgres + server replicas.
+# Doubles as the local verification rig for the Postgres backend.
+#
+#   cd deploy && docker compose up --build --scale server=2
+#   curl localhost:8300/health
+#
+# Scale-out note: this compose file is for single-host/proof deployments.
+# On real AWS the db service is replaced by RDS — point RUNBOOK_STORE at it.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rune1
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-rune1_dev_password}
+      POSTGRES_DB: rune1
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rune1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.slim
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      RUNBOOK_STORE: postgres://rune1:${DB_PASSWORD:-rune1_dev_password}@db:5432/rune1
+      RUNBOOK_MODEL_BUNDLE: /app/model_bundle
+    ports:
+      - "8300"
+    # behind a real load balancer, scale with: --scale server=N
+
+  # optional convenience: expose one fixed port for local testing
+  gateway:
+    image: nginx:alpine
+    depends_on:
+      - server
+    ports:
+      - "8300:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  pgdata:

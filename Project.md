@@ -48,7 +48,7 @@ This project intentionally progresses in stages instead of jumping directly to a
 
 4. **Persistent node-vector catalog**
    - Implemented in `src/runbook_rec/node_store.py`.
-   - CLI: `src/build_node_db.py`.
+   - CLI: `scripts/build_node_db.py`.
    - Extracts node types and port metadata from runbooks.
    - Stores canonical node JSON, node vectors, and port vectors in SQLite.
    - Supports semantic node search, nearest-node lookup, and semantic port search.
@@ -78,7 +78,7 @@ This project intentionally progresses in stages instead of jumping directly to a
      A → X → B
      ```
    - The insertion ranker combines upstream compatibility, downstream compatibility, and normal pairwise likelihood.
-   - CLI evaluator: `src/evaluate_insertion.py`.
+   - CLI evaluator: `scripts/evaluate_insertion.py`.
 
 8. **Port prediction**
    - Currently frequency-based when a port pair was seen in training.
@@ -190,7 +190,7 @@ This is useful for parser smoke tests only.
 
 ### Imported Sorcery workspace corpus
 
-`data/imported_9d61a5ea70d4c663/runbook` contains a copied Sorcery workspace runbook corpus:
+`data/sorcery_workspace/runbook` contains a copied Sorcery workspace runbook corpus:
 
 - 133 runbooks
 - 241 registry node types
@@ -198,7 +198,7 @@ This is useful for parser smoke tests only.
 - 198 unique type pairs
 - 215 node-insertion examples
 
-The corresponding workspace `data/` and `results/` folders are copied under `data/imported_9d61a5ea70d4c663/`. This corpus is much more diverse than the generated RDKit corpus, but it has not yet been execution-validated inside this project.
+The corresponding workspace `data/` and `results/` folders are copied under `data/sorcery_workspace/`. This corpus is much more diverse than the generated RDKit corpus, but it has not yet been execution-validated inside this project.
 
 The installed Studio custom-node catalog for this user currently contains 58 nodes. 44 overlap the runbook corpus and 14 are catalog-only cold-start nodes. Merging runbook-extracted nodes with that catalog produces:
 
@@ -228,7 +228,7 @@ This remains the most trustworthy corpus for execution correctness because every
 
 ### Imported Sorcery workspace corpus
 
-These runs used `data/imported_9d61a5ea70d4c663/runbook` (133 runbooks, 391 transitions). They measure pattern learning on the imported corpus; the runbooks have not yet been execution-validated here.
+These runs used `data/sorcery_workspace/runbook` (133 runbooks, 391 transitions). They measure pattern learning on the imported corpus; the runbooks have not yet been execution-validated here.
 
 #### Merged runbook + Studio catalog, random-runbook split
 
@@ -258,7 +258,7 @@ A direct `semantic_graph_neural` prototype was also tested. Concatenating projec
 
 #### Full hub catalog (857 nodes), random-runbook split
 
-The extension hub at `10.0.0.135:8091` was fully downloaded (`src/download_hub_catalog.py` → `data/hub_packages/`): 95 packs, 683 node entries. Merged with the runbook-extracted registry this gives a candidate catalog of **857 nodes** — 3.4× more distractors than the earlier 255-node test. The vector database (`trash/node_db/hub_full_nodes.sqlite3`) holds 857 node vectors and 8,395 port vectors; a ChromaDB ANN index (`runbook_rec/chroma_store.py`, `trash/chroma_db`) reproduces the exact brute-force rankings and is the scaling path for larger catalogs. MiniLM embeddings run on the GTX 1050 Ti via CUDA.
+The extension hub at `10.0.0.135:8091` was fully downloaded (`scripts/download_hub_catalog.py` → `data/hub_packages/`): 95 packs, 683 node entries. Merged with the runbook-extracted registry this gives a candidate catalog of **857 nodes** — 3.4× more distractors than the earlier 255-node test. The vector database (`trash/node_db/hub_full_nodes.sqlite3`) holds 857 node vectors and 8,395 port vectors; a ChromaDB ANN index (`runbook_rec/chroma_store.py`, `trash/chroma_db`) reproduces the exact brute-force rankings and is the scaling path for larger catalogs. MiniLM embeddings run on the GTX 1050 Ti via CUDA.
 
 79 test examples, same strict runbook holdout:
 
@@ -564,16 +564,16 @@ uv pip install --python .venv/bin/python -r requirements-ml.txt
 .venv/bin/python -m unittest discover -s src -p 'test_*.py'
 
 # generate reduced RDKit corpus
-.venv/bin/python src/generate_rdkit_corpus.py --count 32 --out generated/rdkit_reduced
+.venv/bin/python scripts/generate_rdkit_corpus.py --count 32 --out generated/rdkit_reduced
 
 # execute/validate it through Studio orchestrator
-.venv/bin/python src/validate_rdkit_execution.py   --corpus generated/rdkit_reduced   --validated-out generated/rdkit_validated   --report trash/rdkit_execution_report.json
+.venv/bin/python scripts/validate_rdkit_execution.py   --corpus generated/rdkit_reduced   --validated-out generated/rdkit_validated   --report trash/rdkit_execution_report.json
 
 # evaluate next-node models with constraint filtering
-.venv/bin/python src/run_experiments.py   --data generated/rdkit_validated   --trash trash   --split random-edge   --models type_markov ngram_markov logistic_pair neural_pair graph_neural
+.venv/bin/python scripts/run_experiments.py   --data generated/rdkit_validated   --trash trash   --split random-edge   --models type_markov ngram_markov logistic_pair neural_pair graph_neural
 
 # evaluate node insertion
-.venv/bin/python src/evaluate_insertion.py   --data generated/rdkit_validated   --trash trash   --models type_markov logistic_pair ngram_markov
+.venv/bin/python scripts/evaluate_insertion.py   --data generated/rdkit_validated   --trash trash   --models type_markov logistic_pair ngram_markov
 ```
 
 ## Recommended next steps
@@ -601,6 +601,15 @@ The most important bottleneck remains **diverse validated data**, not GPU capaci
 - **PersonalizedSemanticTransfer** — drop-in subclass of semantic_transfer. All personalization terms are additive and bounded; cold-start catalog semantics can never be drowned out. New users degrade gracefully to exactly base-model scores (verified by test). Structurally forbidden candidates (self-loops) stay forbidden regardless of feedback (verified by test).
 
 Test coverage: acceptance-rate math, negative-memory counting, exact half-life decay ratio, cross-user aggregation, per-user isolation, repeat-boost direction, reject-penalty direction, global evidence direction, new-user identity with base model, self-loop immunity, empty-store edge cases.
+
+#### Port-level feedback capture + retraining export (2026-12-06 late)
+
+The feedback loop previously lost all wiring detail: `/v1/transition` recorded only type pairs, so port prediction could never improve from usage. Fixed end-to-end:
+
+- **wirings table** (both SQLite and Postgres backends, migration-free since additive): one row per (user, type pair, port pair) with count + recency timestamp. Port diversity per type pair is preserved — the transitions primary key could not represent it.
+- **API**: `/v1/transition` and `/v1/feedback` accept optional `source_port`/`target_port`; ports also land in event `meta_json` so the raw stream keeps wiring detail even for rejects (negative port evidence).
+- **Accept reinforcement** (suggestion.md contract): an accept with both types writes real transition+wiring evidence — the client materializes accepted suggestions as wired branches, so accepts ARE edges. A short-window guard (default 10s, `RUNBOOK_ACCEPT_REINFORCE_WINDOW`) absorbs clients that fire both channels for one gesture; contract is exactly one channel per edge.
+- **`src/export_feedback_transitions.py`** — feedback store → training artifacts: `.transitions.jsonl` (schema-compatible, anonymized user-hash grouping, count-expanded with cap, wiring counts distributed across port pairs before portless remainders — no double counting), `.wirings.jsonl` (positive + negative port-pair evidence), `.report.json` (coverage-gap analysis: which feedback types/pairs the corpus never saw — the custom:node_* and sys:* builtin gaps). Live-data smoke test: merging only 9 feedback rows into a retrain immediately closed the `sys:data:string` zero-suggestions gap with the exact nodes the user wired.
 
 #### Validation experiments round (2026-12-06)
 
@@ -673,7 +682,7 @@ FeedbackStore personalization. Config is entirely env-driven
 RUNBOOK_CORPUS=data/share_runbooks/share_data_runbook \
 RUNBOOK_HUB_PACKAGES=data/hub_packages \
 RUNBOOK_STORE=/var/lib/sorcery/feedback.sqlite3 \
-.venv/bin/python src/serve.py            # listens on :8300
+.venv/bin/python scripts/serve.py            # listens on :8300
 ```
 
 Endpoints: `POST /v1/suggest/next` (sibling exclusion for branches),
@@ -757,3 +766,103 @@ identical, all 69 tests green throughout):
 
 Production notes: uvicorn keep-alive raised to 75s (client pacing 10s was
 recycling every connection); insertion personalization still deferred.
+
+## Snapshot storage tiering: hot disk → cold S3 (2026-12-07)
+
+Target production layout for canvas snapshots, decided before AWS deployment.
+The user's proposal — live snapshots on disk, bulk-archived to S3 after 3–4
+days of inactivity — is adopted with refinements below.
+
+### Why not keep snapshot blobs in Postgres forever
+
+The canvases-in-Postgres implementation (2026-12-07) is correct at launch
+volume but has a scaling trap: canvas upserts are multi-KB JSON row updates,
+and every real edit rewrites the row — WAL amplification, table bloat,
+vacuum pressure. At 2,000 users/day × 100–300 debounced saves × ~30 KB,
+that is potentially 5–15 GB/day of database churn for data the database
+never queries. Postgres is for rows you SELECT; canvas blobs are write-only
+training data.
+
+### The fact that makes this design safe
+
+**Serving never reads snapshots.** The recommendation model does not use
+canvas contents at request time — snapshots exist purely for offline
+retraining. Therefore cold-tiering is zero-risk: there is no read-through
+cache to build, no user-facing latency, no consistency window. The worst
+case of a premature archive is that training export reads from S3 instead
+of disk. This is what makes a 3–4 day window acceptable even though users
+often return weekly.
+
+### The tiered design
+
+```
+client POST /v1/canvas/snapshot
+        │
+        ▼
+HOT  — local disk per instance, one .runbook file per canvas,
+       overwritten in place (the filesystem IS the upsert)
+        │  metadata row stays in Postgres (small, shared, transactional):
+        │  (user_id, canvas_id, title, checksum, version, node/edge counts,
+        │   created_ts, updated_ts, location, byte_size)
+        │
+        ▼  nightly bulk job: updated_ts older than inactivity window
+COLD — s3://<bucket>/canvases/user=<u>/<canvas_id>.runbook
+       + manifest (checksum, version, exported_ts); mark location='s3',
+       delete local file
+```
+
+Refinements on the original proposal:
+
+- **Metadata/blob split is the key idea.** The checksum dedupe, version
+  counter, inactivity tracking, and per-user isolation all live in the small
+  Postgres metadata row — queryable and shared across instances. Only the
+  JSON blob goes to disk.
+- **EBS-per-instance works; no EFS needed.** Because blobs are write-only,
+  instances never need each other's files. A canvas usually lands on one
+  instance anyway (sticky sessions), but even if a user migrates instances,
+  the Postgres checksum still dedupes correctly, and the bulk uploaders
+  union disjoint disks into the same S3 prefix. Conflicts resolve by
+  version number, last-writer-wins — safe because versions are monotonic
+  per (user, canvas).
+- **Reactivation is free.** User edits an archived canvas → a fresh hot file
+  appears, version increments, next nightly job overwrites the S3 object.
+  No divergent copies: S3 keys are per-canvas, and export always prefers
+  the highest version.
+- **Window: 3–4 days is fine** (7 would be marginally kinder to weekly
+  users, but since archival is invisible to users it only shifts the
+  cost balance slightly). Inactivity = no snapshot update for that canvas,
+  measured by the Postgres `updated_ts` — not by user login activity.
+- **Only the latest version is archived** — no version history, per the
+  product decision. The checksum in the manifest is the reproducibility
+  anchor for training exports.
+- **Deletion must span all three tiers** (disk file, S3 object, Postgres
+  rows including events) — required for account-deletion/privacy flows.
+  Design the bulk job so deletion is a primitive, not an afterthought.
+- **Events/executions/transitions stay in Postgres entirely.** They are
+  small rows that learning queries actually read; tiering applies only to
+  canvas blobs. (The events table has its own separate growth problem —
+  ~1M rows/day at target scale — handled by age-based archival to the same
+  S3 bucket as jsonl, independent of this design.)
+
+### Sizing at target scale (2,000 users/day)
+
+- Hot: active canvases in a 4-day window ≈ 2k users × 2–5 canvases ×
+  30–50 KB ≈ 1–4 GB per instance worst case — a 20 GB EBS gp3 volume
+  (~$1.60/month) is overprovisioned.
+- Cold: ~15–40 GB/year into S3 ≈ $0.40–0.90/month after year one.
+- Bulk PUT cost is negligible: only cold-transitioning canvases upload,
+  ~1 object per canvas per lifetime-quiescence, not per save.
+
+### Phasing
+
+1. **Now (pre-scale):** canvases in Postgres as implemented — correct,
+  simple, zero new infrastructure. The schema already separates metadata
+  columns from `graph_json`, so the split is a contained change behind
+  the store interface.
+2. **At AWS launch:** keep Postgres blobs; add the nightly export job
+  writing both feedback exports AND canvas .runbook files to the S3
+  training bucket (the data lake retraining reads).
+3. **When write churn hurts** (visible in RDS write IOPS / vacuum stats,
+  expected well before 2,000 users/day if save debounce is aggressive):
+  flip blob storage to per-instance disk behind the same store interface,
+  activate the inactivity archive job. The client contract never changes.

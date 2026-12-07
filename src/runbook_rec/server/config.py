@@ -12,8 +12,14 @@ from dataclasses import dataclass, field
 
 @dataclass
 class ServerConfig:
+    # Precomputed model bundle dir (manifest.json + tables + embeddings).
+    # THE production input: the server loads fitted state instead of
+    # fitting — boot in ~1s, no torch, no embeddings computation. Built
+    # offline by src/export_model_bundle.py. Takes precedence over
+    # dataset_dir and corpus paths when set.
+    model_bundle: str | None = None
     # Standardized dataset dir (catalog.jsonl + transitions.jsonl + manifest).
-    # The preferred production input — self-contained, versioned, verifiable.
+    # Fit-at-boot input — for development and bundle-building, not production.
     dataset_dir: str | None = None
     # Prior corpus: directories or .runbook files, colon-separated. Used when
     # no dataset_dir is given (research/training path).
@@ -39,11 +45,33 @@ class ServerConfig:
     # Reload per-user feedback at most every N seconds per user (feedback
     # writes invalidate immediately; this is only a cross-process refresh).
     user_cache_ttl_s: float = 60.0
+    # Accept reinforcement double-count guard: if a transition for the same
+    # (user, source, target) was logged within this window, an accept does
+    # not reinforce again. Covers clients that fire both channels for one
+    # gesture; not a license to double-report.
+    accept_reinforce_window_s: float = 10.0
+    # Cross-instance freshness: a cached user model is re-validated against
+    # the store (one indexed max(ts) query) at most this often per user, so a
+    # write landing on another instance becomes visible within ~this many
+    # seconds instead of waiting for the full user_cache_ttl_s.
+    freshness_probe_s: float = 1.0
+    # Upper bound on cached per-user models (LRU eviction beyond it).
+    max_cached_users: int = 5000
+    # Canvas snapshots: maximum accepted serialized graph size. Real runbooks
+    # are a few KB to a few hundred KB; 2 MB rejects abuse and pathological
+    # payloads without ever clipping a real canvas.
+    max_canvas_bytes: int = 2_000_000
+    # Optional S3 archive for canvas snapshots (per-user prefix). Empty bucket
+    # disables. Never required for serving — Postgres remains authoritative.
+    s3_bucket: str | None = None
+    s3_prefix: str = "users"
+    s3_region: str | None = None
 
     @classmethod
     def from_env(cls) -> "ServerConfig":
         corpus = os.environ.get("RUNBOOK_CORPUS", "")
         return cls(
+            model_bundle=os.environ.get("RUNBOOK_MODEL_BUNDLE") or None,
             dataset_dir=os.environ.get("RUNBOOK_DATASET") or None,
             corpus_paths=[p for p in corpus.split(os.pathsep) if p],
             hub_packages=os.environ.get("RUNBOOK_HUB_PACKAGES") or None,
@@ -56,4 +84,11 @@ class ServerConfig:
             host=os.environ.get("RUNBOOK_HOST", "0.0.0.0"),
             port=int(os.environ.get("RUNBOOK_PORT", "8300")),
             user_cache_ttl_s=float(os.environ.get("RUNBOOK_USER_CACHE_TTL", "60")),
+            accept_reinforce_window_s=float(os.environ.get("RUNBOOK_ACCEPT_REINFORCE_WINDOW", "10")),
+            freshness_probe_s=float(os.environ.get("RUNBOOK_FRESHNESS_PROBE", "1")),
+            max_cached_users=int(os.environ.get("RUNBOOK_MAX_CACHED_USERS", "5000")),
+            max_canvas_bytes=int(os.environ.get("RUNBOOK_MAX_CANVAS_BYTES", "2000000")),
+            s3_bucket=os.environ.get("RUNBOOK_S3_BUCKET") or None,
+            s3_prefix=os.environ.get("RUNBOOK_S3_PREFIX", "users"),
+            s3_region=os.environ.get("RUNBOOK_S3_REGION") or None,
         )

@@ -50,7 +50,12 @@ class MiniLMEmbedder:
 
         self.cache_path = Path(cache_path)
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(self.cache_path))
+        # check_same_thread=False: the embedder is a process-wide singleton
+        # (get_minilm_embedder) and gets used from whichever thread asks —
+        # ASGI worker threads, TestClient portals, test runners. C-level
+        # sqlite serialization plus the single-writer batch flow make this
+        # safe; same justification as FeedbackStore.
+        self.db = sqlite3.connect(str(self.cache_path), check_same_thread=False)
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS embeddings (cache_key TEXT PRIMARY KEY, vector BLOB NOT NULL)"
         )

@@ -55,6 +55,60 @@ CREATE TABLE IF NOT EXISTS transitions (
     PRIMARY KEY (user_id, source_type, target_type)
 );
 
+-- Port-level wiring evidence: one row per (type pair, port pair) per user.
+-- Separated from transitions because one type pair can be carried by
+-- several different port pairs across occasions; the type-pair key in
+-- transitions cannot represent that. This is the table retraining mines
+-- for port-prediction improvements — transitions alone never capture it.
+CREATE TABLE IF NOT EXISTS wirings (
+    user_id TEXT NOT NULL,
+    source_type TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    source_port TEXT NOT NULL,
+    target_port TEXT NOT NULL,
+    count REAL NOT NULL,
+    last_ts REAL NOT NULL,
+    PRIMARY KEY (user_id, source_type, target_type, source_port, target_port)
+);
+
+-- Full-canvas snapshots: the complete graph behind the edges, keyed by
+-- (user_id, canvas_id) with upsert semantics — re-saving the same canvas
+-- updates this row in place instead of accreting copies. graph_json is the
+-- runbook-format JSON the client sent, so snapshots are directly
+-- exportable as training-ready .runbook files. checksum dedupes debounced
+-- re-saves that change nothing; version counts real content changes only.
+CREATE TABLE IF NOT EXISTS canvases (
+    user_id TEXT NOT NULL,
+    canvas_id TEXT NOT NULL,
+    title TEXT,
+    graph_json TEXT NOT NULL,
+    checksum TEXT NOT NULL,
+    node_count INTEGER NOT NULL,
+    edge_count INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    created_ts REAL NOT NULL,
+    updated_ts REAL NOT NULL,
+    PRIMARY KEY (user_id, canvas_id)
+);
+
+-- Execution outcomes: did the workflow actually RUN? Append-only log —
+-- one row per run, so success-rate evolution per canvas is visible.
+-- Execution validity is the difference between workflows that look right
+-- and workflows that are right; training can weight/filter by it. Without
+-- this table the feedback system knows what users build but never whether
+-- it worked.
+CREATE TABLE IF NOT EXISTS executions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    canvas_id TEXT,
+    ts REAL NOT NULL,
+    status TEXT NOT NULL,      -- success | failed | partial | cancelled
+    runtime_s REAL,
+    error TEXT,
+    meta_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_executions_canvas ON executions(user_id, canvas_id, ts);
+
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -80,6 +134,14 @@ class FeedbackStore:
         self.db.executescript(SCHEMA)
         self.db.commit()
 
+    def query_rows(self, sql: str) -> list[tuple]:
+        """Analytics escape hatch: run a read-only aggregate query."""
+        cur = self.db.execute(sql)
+        return list(cur.fetchall())
+
+    def describe(self) -> dict:
+        return {"backend": "sqlite", "location": str(self.path)}
+
     def close(self) -> None:
         self.db.close()
 
@@ -94,14 +156,46 @@ class FeedbackStore:
         )
         self.db.commit()
 
-    def log_transition(self, user_id: str, source_type: str, target_type: str, ts=None) -> None:
+    def log_transition(self, user_id: str, source_type: str, target_type: str, ts=None,
+                       *, source_port=None, target_port=None) -> None:
         ts = ts or time.time()
         self.db.execute(
             "INSERT INTO transitions(user_id, source_type, target_type, count, last_ts) VALUES (?,?,?,1,?)"
             " ON CONFLICT(user_id, source_type, target_type) DO UPDATE SET count=count+1, last_ts=excluded.last_ts",
             (user_id, source_type, target_type, ts),
         )
+        if source_port and target_port:
+            self.db.execute(
+                "INSERT INTO wirings(user_id, source_type, target_type, source_port, target_port, count, last_ts)"
+                " VALUES (?,?,?,?,?,1,?)"
+                " ON CONFLICT(user_id, source_type, target_type, source_port, target_port)"
+                " DO UPDATE SET count=count+1, last_ts=excluded.last_ts",
+                (user_id, source_type, target_type, source_port, target_port, ts),
+            )
         self.db.commit()
+
+    def last_transition_ts(self, user_id: str, source_type: str, target_type: str) -> float | None:
+        row = self.db.execute(
+            "SELECT last_ts FROM transitions WHERE user_id=? AND source_type=? AND target_type=?",
+            (user_id, source_type, target_type),
+        ).fetchone()
+        return row[0] if row else None
+
+    def last_event_ts(self, user_id: str) -> float | None:
+        """Newest event timestamp for a user: the cross-instance 'did anything
+        change since I cached this user' probe. Indexed on (user_id, ts)."""
+        row = self.db.execute("SELECT max(ts) FROM events WHERE user_id=?", (user_id,)).fetchone()
+        return row[0] if row and row[0] is not None else None
+
+    def recent_reinforced_accept(self, user_id: str, source_type: str, target_type: str, since: float) -> bool:
+        """True if an accept already reinforced this edge since `since` —
+        lets /v1/transition recognize an edge the accept channel counted."""
+        row = self.db.execute(
+            "SELECT 1 FROM events WHERE user_id=? AND kind='accept' AND source_type=? AND candidate_type=?"
+            " AND ts>=? AND meta_json LIKE ? LIMIT 1",
+            (user_id, source_type, target_type, since, '%"reinforced": true%'),
+        ).fetchone()
+        return row is not None
 
     # ------------------------------------------------------------ queries
     def acceptance_rate(self, user_id: str) -> float | None:
@@ -146,6 +240,138 @@ class FeedbackStore:
             age_days = max(0.0, (now - last) / 86400.0)
             agg[(src, tgt)] = cnt * math.pow(0.5, age_days / HALF_LIFE_DAYS)
         return agg
+
+    # ------------------------------------------------------------ wirings
+    def user_wirings(self, user_id: str, *, now=None) -> list[dict[str, Any]]:
+        """Recency-weighted port-level wiring rows for one user."""
+        now = now or time.time()
+        rows = []
+        for src, tgt, sp, tp, cnt, last in self.db.execute(
+            "SELECT source_type, target_type, source_port, target_port, count, last_ts"
+            " FROM wirings WHERE user_id=?", (user_id,)
+        ):
+            age_days = max(0.0, (now - last) / 86400.0)
+            weight = cnt * math.pow(0.5, age_days / HALF_LIFE_DAYS)
+            rows.append({
+                "source_type": src, "target_type": tgt,
+                "source_port": sp, "target_port": tp,
+                "weight": weight, "count": cnt, "last_ts": last,
+            })
+        return rows
+
+    def global_wirings(self, *, now=None) -> list[dict[str, Any]]:
+        """Port-level wiring evidence aggregated across users (anonymized).
+
+        Retraining mines this: exact (type pair, port pair) frequencies with
+        per-user support counts — the data port prediction can never learn
+        from type-level transitions alone.
+        """
+        now = now or time.time()
+        agg: dict[tuple, dict[str, Any]] = {}
+        for src, tgt, sp, tp, total, users, last in self.db.execute(
+            "SELECT source_type, target_type, source_port, target_port, sum(count),"
+            " count(DISTINCT user_id), max(last_ts) FROM wirings"
+            " GROUP BY source_type, target_type, source_port, target_port"
+        ):
+            age_days = max(0.0, (now - last) / 86400.0)
+            weight = total * math.pow(0.5, age_days / HALF_LIFE_DAYS)
+            agg[(src, tgt, sp, tp)] = {
+                "source_type": src, "target_type": tgt,
+                "source_port": sp, "target_port": tp,
+                "count": total, "users": users, "weight": weight, "last_ts": last,
+            }
+        return list(agg.values())
+
+    # ------------------------------------------------------------ canvases
+    def upsert_canvas(self, user_id: str, canvas_id: str, title: str | None,
+                      graph_json: str, checksum: str, node_count: int, edge_count: int,
+                      ts=None) -> tuple[str, int]:
+        """Insert or update one canvas snapshot. Returns (status, version):
+        'created' on first sight, 'updated' when the content checksum changed
+        (version increments), 'unchanged' when the same content is re-saved
+        (no version churn — debounced clients can POST freely)."""
+        ts = ts or time.time()
+        row = self.db.execute(
+            "SELECT checksum, title, version FROM canvases WHERE user_id=? AND canvas_id=?",
+            (user_id, canvas_id),
+        ).fetchone()
+        if row is None:
+            self.db.execute(
+                "INSERT INTO canvases(user_id, canvas_id, title, graph_json, checksum,"
+                " node_count, edge_count, version, created_ts, updated_ts)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (user_id, canvas_id, title, graph_json, checksum, node_count, edge_count, 1, ts, ts),
+            )
+            self.db.commit()
+            return "created", 1
+        old_checksum, old_title, version = row
+        if old_checksum == checksum:
+            if (old_title or "") != (title or ""):
+                self.db.execute(
+                    "UPDATE canvases SET title=?, updated_ts=? WHERE user_id=? AND canvas_id=?",
+                    (title, ts, user_id, canvas_id),
+                )
+                self.db.commit()
+            return "unchanged", version
+        self.db.execute(
+            "UPDATE canvases SET title=?, graph_json=?, checksum=?, node_count=?, edge_count=?,"
+            " version=version+1, updated_ts=? WHERE user_id=? AND canvas_id=?",
+            (title, graph_json, checksum, node_count, edge_count, ts, user_id, canvas_id),
+        )
+        self.db.commit()
+        return "updated", version + 1
+
+    def get_canvas(self, user_id: str, canvas_id: str) -> dict[str, Any] | None:
+        row = self.db.execute(
+            "SELECT user_id, canvas_id, title, graph_json, checksum, node_count, edge_count,"
+            " version, created_ts, updated_ts FROM canvases WHERE user_id=? AND canvas_id=?",
+            (user_id, canvas_id),
+        ).fetchone()
+        if not row:
+            return None
+        keys = ("user_id", "canvas_id", "title", "graph_json", "checksum", "node_count",
+                "edge_count", "version", "created_ts", "updated_ts")
+        return dict(zip(keys, row))
+
+    def list_canvases(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        """Metadata rows (no graph_json) — for dashboards and export iteration."""
+        sql = ("SELECT user_id, canvas_id, title, checksum, node_count, edge_count,"
+               " version, created_ts, updated_ts FROM canvases")
+        args: tuple = ()
+        if user_id is not None:
+            sql += " WHERE user_id=?"
+            args = (user_id,)
+        keys = ("user_id", "canvas_id", "title", "checksum", "node_count",
+                "edge_count", "version", "created_ts", "updated_ts")
+        return [dict(zip(keys, row)) for row in self.db.execute(sql, args)]
+
+    def canvas_count(self) -> int:
+        return self.db.execute("SELECT count(*) FROM canvases").fetchone()[0]
+
+    # ------------------------------------------------------------ executions
+    def log_execution(self, user_id: str, canvas_id: str | None, status: str, *,
+                      runtime_s=None, error=None, meta=None, ts=None) -> None:
+        self.db.execute(
+            "INSERT INTO executions(user_id, canvas_id, ts, status, runtime_s, error, meta_json)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (user_id, canvas_id, ts or time.time(), status, runtime_s, error,
+             json.dumps(meta or {})),
+        )
+        self.db.commit()
+
+    def list_executions(self, user_id: str | None = None, canvas_id: str | None = None) -> list[dict[str, Any]]:
+        sql = "SELECT user_id, canvas_id, ts, status, runtime_s, error, meta_json FROM executions"
+        conds, args = [], []
+        if user_id is not None:
+            conds.append("user_id=?")
+            args.append(user_id)
+        if canvas_id is not None:
+            conds.append("canvas_id=?")
+            args.append(canvas_id)
+        if conds:
+            sql += " WHERE " + " AND ".join(conds)
+        keys = ("user_id", "canvas_id", "ts", "status", "runtime_s", "error", "meta_json")
+        return [dict(zip(keys, row)) for row in self.db.execute(sql, tuple(args))]
 
 
 class PersonalizedSemanticTransfer(SemanticTransferRecommender):

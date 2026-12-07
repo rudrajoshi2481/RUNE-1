@@ -6,3 +6,6 @@ __pycache__/
 generated/
 .ipynb_checkpoints/
 *.sqlite3
+
+# trash symlink points at a machine-local absolute path — ignore both forms
+trash

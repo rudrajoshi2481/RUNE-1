@@ -1,0 +1,29 @@
+# RUNE-1 production image — ships the precomputed model bundle.
+# No torch, no transformers, no fitting at boot: load and serve.
+# Build from the repo root:
+#   docker build -f deploy/Dockerfile.slim -t rune1:latest .
+# The bundle is baked in; override at runtime with a mount to update the
+# model without rebuilding:
+#   -v /srv/rune1/model_bundle:/app/model_bundle:ro
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY deploy/requirements-serve-slim.txt .
+RUN pip install --no-cache-dir -r requirements-serve-slim.txt
+
+COPY src/ ./src/
+COPY scripts/ ./scripts/
+COPY dist/model_bundle ./model_bundle
+
+ENV RUNBOOK_PORT=8300 \
+    RUNBOOK_HOST=0.0.0.0 \
+    RUNBOOK_MODEL_BUNDLE=/app/model_bundle \
+    PYTHONUNBUFFERED=1
+
+EXPOSE 8300
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD python -c "import urllib.request,os;urllib.request.urlopen(f\"http://localhost:{os.environ['RUNBOOK_PORT']}/health\",timeout=4)"
+
+CMD ["python", "scripts/serve.py"]
