@@ -275,6 +275,71 @@ class RecommendationService:
             })
         return {"task": "wiring", "pairs": out}
 
+
+    def suggest_prev(
+        self,
+        user_id: str,
+        target_type: str,
+        *,
+        exclude_types: list[str] | None = None,
+        top_k: int | None = None,
+    ) -> dict[str, Any]:
+        """Reverse scan — 'what should feed this node'.
+
+        suggest_next ranks targets for a given source; the copilot's
+        upstream question is the mirror: rank sources for a given target.
+        The scorer is a pair function — score(candidate, target) answers
+        'how plausible is the candidate→target edge' regardless of who
+        asked — so the scan evaluates every registered candidate toward
+        the fixed target. Personalization applies through the same
+        per-user machinery: sparse pair deltas live per source, so a
+        predecessor the user rejected before stays suppressed, and type
+        affinity for the target lifts pairs toward types the user favors.
+        """
+        if target_type not in self.registry:
+            return {"error": "unknown_target_type", "target_type": target_type, "suggestions": []}
+        user = self._user_model(user_id)
+        top_k = min(top_k or self.config.default_top_k, self.config.max_top_k)
+        exclude = set(exclude_types or [])
+        sparse_by_source = getattr(user, "sparse_delta_by_source", {}) or {}
+        affinity = getattr(user, "affinity_scores", None) or {}
+        aff = affinity.get(target_type, 0.0)
+        tgt_entry = self.registry.get(target_type) or {}
+        rows: list[dict[str, Any]] = []
+        for cand, entry in self.registry.items():
+            if cand == target_type or cand in exclude:
+                continue
+            if not structurally_possible(entry, tgt_entry):
+                continue
+            base_score = self.base.score(cand, target_type)
+            if base_score <= 0:
+                continue
+            delta = (sparse_by_source.get(cand) or {}).get(target_type, 0.0)
+            score = base_score + delta + aff
+            if score <= 0:
+                continue
+            rows.append({"type": cand, "label": entry.get("label") or cand, "score": score})
+        rows.sort(key=lambda r: (-r["score"], r["type"]))
+        rows = rows[:top_k]
+        out = []
+        for row in rows:
+            # the suggested node is the SOURCE of the pair — ports connect
+            # candidate out → target in, the opposite direction of next
+            src_port, dst_port, conf = self.base.predict_port_pair(row["type"], target_type)
+            out.append({
+                "type": row["type"],
+                "label": row["label"],
+                "score": round(row["score"], 6),
+                "connect": {"source_port": src_port, "target_port": dst_port, "port_confidence": round(conf, 4)},
+            })
+        self._normalize_confidence(out)
+        return {
+            "task": "prev",
+            "target_type": target_type,
+            "suggestions": out,
+            "personalized": self._has_feedback(user_id),
+        }
+
     def suggest_insertion(
         self,
         user_id: str,
@@ -312,23 +377,77 @@ class RecommendationService:
         candidate_type: str | None = None,
         task: str = "next",
         rank_shown: int | None = None,
+        source_port: str | None = None,
+        target_port: str | None = None,
         meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if kind not in {"impression", "accept", "reject", "ignore", "insert", "delete"}:
             return {"error": "unknown_kind", "kind": kind}
+        # Explicit port fields win; meta-carried ports are tolerated for
+        # older clients. Ports land in meta_json either way so the raw event
+        # stream always preserves the wiring detail for offline mining.
+        meta = dict(meta or {})
+        source_port = source_port or meta.get("source_port")
+        target_port = target_port or meta.get("target_port")
+        if source_port:
+            meta.setdefault("source_port", source_port)
+        if target_port:
+            meta.setdefault("target_port", target_port)
+        reinforced = False
         with self.lock:
             self.store.log_event(
                 user_id, kind, source_type=source_type, candidate_type=candidate_type,
                 task=task, rank_shown=rank_shown, meta=meta,
             )
+            # Accept reinforcement (suggestion.md contract): an accept is a
+            # strong positive — the suggestion materialized as a real wired
+            # branch — so it must reinforce the transition AND the specific
+            # port wiring, not just the analytics table.
+            # Double-count guard: clients that ALSO fire /v1/transition for
+            # the same edge do so within the same gesture, so a very recent
+            # transition for this exact pair means the evidence is already
+            # counted. Clients must still send exactly one channel per edge;
+            # the guard only absorbs ordering accidents, it is not a license
+            # to double-report.
+            if kind == "accept" and source_type and candidate_type:
+                last = self.store.last_transition_ts(user_id, source_type, candidate_type)
+                if last is None or (time.time() - last) > self.config.accept_reinforce_window_s:
+                    self.store.log_transition(
+                        user_id, source_type, candidate_type,
+                        source_port=source_port, target_port=target_port,
+                    )
+                    reinforced = True
             self.invalidate_user(user_id)
-        return {"ok": True}
+        return {"ok": True, "reinforced": reinforced}
 
-    def record_transition(self, user_id: str, source_type: str, target_type: str) -> dict[str, Any]:
-        """A real wired edge: the strongest learning signal there is."""
+    def record_transition(
+        self,
+        user_id: str,
+        source_type: str,
+        target_type: str,
+        *,
+        source_port: str | None = None,
+        target_port: str | None = None,
+    ) -> dict[str, Any]:
+        """A real wired edge: the strongest learning signal there is.
+
+        Ports are optional but precious: without them the edge teaches only
+        type-level statistics and is useless for retraining port prediction.
+        """
         with self.lock:
-            self.store.log_transition(user_id, source_type, target_type)
-            self.store.log_event(user_id, "accept", source_type=source_type, candidate_type=target_type, task="wired")
+            self.store.log_transition(
+                user_id, source_type, target_type,
+                source_port=source_port, target_port=target_port,
+            )
+            meta = {}
+            if source_port:
+                meta["source_port"] = source_port
+            if target_port:
+                meta["target_port"] = target_port
+            self.store.log_event(
+                user_id, "accept", source_type=source_type, candidate_type=target_type,
+                task="wired", meta=meta,
+            )
             self.invalidate_user(user_id)
         return {"ok": True}
 

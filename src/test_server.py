@@ -113,6 +113,49 @@ class ServerTests(unittest.TestCase):
             self.assertIn("connect_upstream", row)
             self.assertIn("connect_downstream", row)
 
+
+    # ---------------------------------------------------------- prev
+    def test_prev_shape(self) -> None:
+        """predecessor scan: an observed target's sources rank as its feeders"""
+        service = self.client.app.state.service
+        pairs = sorted(service.base.pair_counts)
+        if not pairs:
+            self.skipTest("no transitions in fixture corpus")
+        # pick a target with at least one observed source
+        source, target = pairs[0]
+        body = self.client.post("/v1/suggest/prev", json={
+            "user_id": "u_test", "target_type": target, "top_k": 5,
+        }).json()
+        self.assertEqual(body["task"], "prev")
+        self.assertIn("suggestions", body)
+        types = [row["type"] for row in body["suggestions"]]
+        # the observed source must appear — the pair is real corpus evidence
+        self.assertIn(source, types)
+        for row in body["suggestions"]:
+            self.assertIn("score", row)
+            self.assertIn("confidence", row)
+            self.assertIn("connect", row)
+            self.assertIn("source_port", row["connect"])
+            self.assertIn("target_port", row["connect"])
+            # no suggestion may be the target itself or structurally impossible
+            self.assertNotEqual(row["type"], target)
+
+    def test_prev_excludes_and_unknown(self) -> None:
+        service = self.client.app.state.service
+        pairs = sorted(service.base.pair_counts)
+        if not pairs:
+            self.skipTest("no transitions in fixture corpus")
+        source, target = pairs[0]
+        body = self.client.post("/v1/suggest/prev", json={
+            "user_id": "u_test", "target_type": target, "exclude_types": [source],
+        }).json()
+        self.assertNotIn(source, [row["type"] for row in body["suggestions"]])
+        missing = self.client.post("/v1/suggest/prev", json={
+            "user_id": "u_test", "target_type": "no:such:type",
+        }).json()
+        self.assertEqual(missing.get("error"), "unknown_target_type")
+        self.assertEqual(missing["suggestions"], [])
+
     # ---------------------------------------------------------- wiring
     def test_wiring_shape(self) -> None:
         service = self.client.app.state.service
@@ -258,6 +301,70 @@ class ServerTests(unittest.TestCase):
         if after is not None:
             self.assertLess(after["score"], victim_score_before,
                             "repeated rejection must reduce the candidate's score")
+
+    # -------------------------------------------------- feedback capture
+    def test_transition_with_ports_writes_wiring_evidence(self) -> None:
+        service = self.client.app.state.service
+        source = self._some_source_type()
+        resp = self.client.post("/v1/transition", json={
+            "user_id": "u_wireport", "source_type": source, "target_type": "custom:target_x",
+            "source_port": "out", "target_port": "in",
+        }).json()
+        self.assertTrue(resp["ok"])
+        rows = service.store.user_wirings("u_wireport")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["source_port"], rows[0]["target_port"]), ("out", "in"))
+
+    def test_transition_without_ports_leaves_wirings_empty(self) -> None:
+        service = self.client.app.state.service
+        source = self._some_source_type()
+        self.client.post("/v1/transition", json={
+            "user_id": "u_noport", "source_type": source, "target_type": "custom:target_y",
+        })
+        self.assertEqual(service.store.user_wirings("u_noport"), [])
+
+    def test_accept_reinforces_transition_and_wiring(self) -> None:
+        """suggestion.md contract: accept is a strong positive — it must write
+        transition evidence AND the accepted port wiring, not just analytics."""
+        service = self.client.app.state.service
+        source = self._some_source_type()
+        resp = self.client.post("/v1/feedback", json={
+            "user_id": "u_acc", "kind": "accept",
+            "source_type": source, "candidate_type": "custom:acc_target",
+            "source_port": "result", "target_port": "data",
+        }).json()
+        self.assertTrue(resp["ok"])
+        self.assertTrue(resp["reinforced"])
+        trans = service.store.user_transitions("u_acc")
+        self.assertEqual(len(trans), 1)
+        self.assertEqual((trans[0]["source_type"], trans[0]["target_type"]), (source, "custom:acc_target"))
+        wir = service.store.user_wirings("u_acc")
+        self.assertEqual(len(wir), 1)
+        self.assertEqual((wir[0]["source_port"], wir[0]["target_port"]), ("result", "data"))
+
+    def test_accept_double_count_guard(self) -> None:
+        """A transition logged moments ago for the same pair means the edge is
+        already counted — the accept must not reinforce it a second time."""
+        service = self.client.app.state.service
+        source = self._some_source_type()
+        self.client.post("/v1/transition", json={
+            "user_id": "u_guard", "source_type": source, "target_type": "custom:guard_target",
+        })
+        resp = self.client.post("/v1/feedback", json={
+            "user_id": "u_guard", "kind": "accept",
+            "source_type": source, "candidate_type": "custom:guard_target",
+        }).json()
+        self.assertFalse(resp["reinforced"])
+        trans = service.store.user_transitions("u_guard")
+        self.assertEqual(len(trans), 1)
+        self.assertAlmostEqual(trans[0]["count"], 1.0)
+
+    def test_accept_without_types_reinforces_nothing(self) -> None:
+        resp = self.client.post("/v1/feedback", json={
+            "user_id": "u_bare", "kind": "accept",
+        }).json()
+        self.assertTrue(resp["ok"])
+        self.assertFalse(resp["reinforced"])
 
     # ------------------------------------------------------------ stats
     def test_user_stats(self) -> None:

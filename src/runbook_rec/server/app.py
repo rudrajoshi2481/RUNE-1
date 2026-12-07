@@ -9,6 +9,15 @@ Endpoints (all under /v1):
   GET  /v1/user/{id}/stats    per-user learning state
   GET  /v1/stats              service + catalog state
   GET  /health                liveness probe
+
+Feedback contract (one channel per materialized edge, never both):
+  - suggestion accepted and wired from a suggestion fan: fire feedback
+    kind=accept with source/candidate types and the accepted ports. The
+    server itself reinforces the transition + wiring evidence.
+  - edge wired manually (no suggestion involved): fire /v1/transition
+    with types and ports.
+  Firing both for one gesture double-counts the edge; the server absorbs
+  only ordering accidents inside a short window.
 """
 
 from __future__ import annotations
@@ -30,6 +39,13 @@ class SuggestNextRequest(BaseModel):
     exclude_types: list[str] = Field(default_factory=list)
     top_k: int | None = None
     task: str = "next"  # next | branch — same scorer, branch adds sibling exclusion
+
+
+class SuggestPrevRequest(BaseModel):
+    user_id: str = "anonymous"
+    target_type: str
+    exclude_types: list[str] = Field(default_factory=list)
+    top_k: int | None = None
 
 
 class SuggestInsertionRequest(BaseModel):
@@ -58,6 +74,11 @@ class FeedbackRequest(BaseModel):
     candidate_type: str | None = None
     task: str = "next"
     rank_shown: int | None = None
+    # Exact ports involved in the accepted/rejected wiring. Optional but
+    # precious: port-level evidence is what retraining uses to improve
+    # wiring prediction; type pairs alone can never teach it.
+    source_port: str | None = None
+    target_port: str | None = None
     meta: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -65,6 +86,8 @@ class TransitionRequest(BaseModel):
     user_id: str = "anonymous"
     source_type: str
     target_type: str
+    source_port: str | None = None
+    target_port: str | None = None
 
 
 def create_app(config: ServerConfig | None = None, service: RecommendationService | None = None) -> FastAPI:
@@ -135,6 +158,13 @@ def create_app(config: ServerConfig | None = None, service: RecommendationServic
             exclude_types=req.exclude_types, top_k=req.top_k, task=req.task,
         )
 
+    @app.post("/v1/suggest/prev")
+    def suggest_prev(req: SuggestPrevRequest) -> dict[str, Any]:
+        return service.suggest_prev(
+            req.user_id, req.target_type,
+            exclude_types=req.exclude_types, top_k=req.top_k,
+        )
+
     @app.post("/v1/suggest/insertion")
     def suggest_insertion(req: SuggestInsertionRequest) -> dict[str, Any]:
         return service.suggest_insertion(
@@ -152,11 +182,16 @@ def create_app(config: ServerConfig | None = None, service: RecommendationServic
         return service.record_feedback(
             req.user_id, req.kind, source_type=req.source_type,
             candidate_type=req.candidate_type, task=req.task,
-            rank_shown=req.rank_shown, meta=req.meta,
+            rank_shown=req.rank_shown,
+            source_port=req.source_port, target_port=req.target_port,
+            meta=req.meta,
         )
 
     @app.post("/v1/transition")
     def transition(req: TransitionRequest) -> dict[str, Any]:
-        return service.record_transition(req.user_id, req.source_type, req.target_type)
+        return service.record_transition(
+            req.user_id, req.source_type, req.target_type,
+            source_port=req.source_port, target_port=req.target_port,
+        )
 
     return app
