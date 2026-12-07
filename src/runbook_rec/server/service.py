@@ -34,7 +34,7 @@ from ..hub_catalog import hub_registry
 from ..hub_client import resolve_catalog_dir
 from ..insertion import InsertionRecommender
 from ..personalization import PersonalizedSemanticTransfer
-from ..recommenders import SemanticTransferRecommender
+from ..recommenders import SemanticTransferRecommender, structurally_possible
 from ..storage import open_feedback_store
 from ..studio_catalog import merge_registry
 from .config import ServerConfig
@@ -164,26 +164,7 @@ class RecommendationService:
         # model's rank cache. Personalization is an additive delta — cheap
         # dict lookups — applied per user afterwards. Rows are copied before
         # mutation because rank() returns cache-shared dicts.
-        base_rows = self.base.rank(source_type, self.registry, top_k=None)
-        sparse = getattr(user, "sparse_delta_by_source", {}).get(source_type)
-        affinity = getattr(user, "affinity_scores", None)
-        if not sparse and not affinity:
-            # cold user: zero personalization — serve the shared base ranking
-            # directly with zero per-candidate work.
-            adjusted = [
-                {"type": row["type"], "label": row["label"], "score": row["score"]}
-                for row in base_rows if row["score"] > 0
-            ]
-        else:
-            adjusted = []
-            for row in base_rows:
-                base_score = row["score"]
-                if base_score <= 0:
-                    continue  # forbidden/impossible — feedback may not resurrect
-                cand = row["type"]
-                delta = (sparse.get(cand, 0.0) if sparse else 0.0) + (affinity.get(cand, 0.0) if affinity else 0.0)
-                adjusted.append({"type": cand, "label": row["label"], "score": base_score + delta})
-            adjusted.sort(key=lambda r: (-r["score"], r["type"]))
+        adjusted = self._adjusted_rows(user, source_type)
         out = []
         for row in adjusted:
             if row["type"] in exclude:
@@ -200,6 +181,99 @@ class RecommendationService:
             "suggestions": out,
             "personalized": self._has_feedback(user_id),
         }
+
+    def _adjusted_rows(self, user: PersonalizedSemanticTransfer, source_type: str) -> list[dict[str, Any]]:
+        """Base ranking for one source with per-user feedback deltas applied.
+
+        Shared-base + per-user-delta architecture (stress-test driven):
+        the base ranking is user-independent, so it is computed once per
+        source GLOBALLY and shared across all users through the base
+        model's rank cache. Personalization is an additive delta — cheap
+        dict lookups — applied per user afterwards. Rows are copied before
+        mutation because rank() returns cache-shared dicts.
+        """
+        base_rows = self.base.rank(source_type, self.registry, top_k=None)
+        sparse = getattr(user, "sparse_delta_by_source", {}).get(source_type)
+        affinity = getattr(user, "affinity_scores", None)
+        if not sparse and not affinity:
+            # cold user: zero personalization — serve the shared base ranking
+            # directly with zero per-candidate work.
+            return [
+                {"type": row["type"], "label": row["label"], "score": row["score"]}
+                for row in base_rows if row["score"] > 0
+            ]
+        adjusted = []
+        for row in base_rows:
+            base_score = row["score"]
+            if base_score <= 0:
+                continue  # forbidden/impossible — feedback may not resurrect
+            cand = row["type"]
+            delta = (sparse.get(cand, 0.0) if sparse else 0.0) + (affinity.get(cand, 0.0) if affinity else 0.0)
+            adjusted.append({"type": cand, "label": row["label"], "score": base_score + delta})
+        adjusted.sort(key=lambda r: (-r["score"], r["type"]))
+        return adjusted
+
+    def suggest_wiring(
+        self,
+        user_id: str,
+        pairs: list[dict[str, str]],
+    ) -> dict[str, Any]:
+        """Edge prediction over specific type pairs — the graph-completion
+        question: nodes A and B both exist unwired, so instead of "what
+        should follow A" (suggest_next) this answers "how plausible is the
+        A→B edge itself, and which ports would carry it".
+
+        confidence is per-source relative — pair score divided by the
+        source's best adjusted target score — so 1.0 means 'the best
+        possible target for this source'. It is ranking-shape information,
+        not calibrated probability, same honesty as suggest_next. Personal
+        rejects push a pair's delta negative, its confidence clamps to 0,
+        and the client stops showing it: the flywheel applies here too.
+        """
+        user = self._user_model(user_id)
+        seen: set[tuple[str, str]] = set()
+        unique: list[tuple[str, str]] = []
+        for pair in pairs:
+            key = (pair.get("source_type") or "", pair.get("target_type") or "")
+            if not key[0] or not key[1] or key in seen:
+                continue
+            seen.add(key)
+            unique.append(key)
+
+        rows_by_source: dict[str, list[dict[str, Any]]] = {}
+        for src, _tgt in unique:
+            if src in rows_by_source or src not in self.registry:
+                continue
+            rows_by_source[src] = self._adjusted_rows(user, src)
+
+        out: list[dict[str, Any]] = []
+        for src, tgt in unique:
+            src_entry = self.registry.get(src) or {}
+            tgt_entry = self.registry.get(tgt) or {}
+            possible = bool(tgt_entry) and structurally_possible(src_entry, tgt_entry)
+            rows = rows_by_source.get(src) or []
+            row = next((r for r in rows if r["type"] == tgt), None)
+            best = rows[0]["score"] if rows else 0.0
+            score = row["score"] if row else 0.0
+            confidence = min(score / best, 1.0) if best > 0 and score > 0 else 0.0
+            connect = None
+            if possible:
+                src_port, dst_port, pconf = self.base.predict_port_pair(src, tgt)
+                if src_port and dst_port:
+                    connect = {
+                        "source_port": src_port,
+                        "target_port": dst_port,
+                        "port_confidence": round(pconf, 4),
+                    }
+            out.append({
+                "source_type": src,
+                "target_type": tgt,
+                "possible": possible,
+                "score": round(score, 6),
+                "confidence": round(confidence, 4),
+                "connect": connect,
+            })
+        return {"task": "wiring", "pairs": out}
 
     def suggest_insertion(
         self,

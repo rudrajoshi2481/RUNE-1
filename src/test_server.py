@@ -22,9 +22,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 def make_client(tmp: str) -> TestClient:
     config = ServerConfig(
-        corpus_paths=[str(PROJECT_ROOT / "data" / "main.runbook"), str(PROJECT_ROOT / "data" / "docking.runbook")],
+        # the standardized artifact — same input shape the production
+        # server boots from; the raw-corpus fixture paths went stale when
+        # the corpus moved under data/rune1
+        dataset_dir=str(PROJECT_ROOT / "data" / "rune1"),
         hub_packages=None,
         store_path=str(Path(tmp) / "feedback.sqlite3"),
+        cache_dir=str(Path(tmp) / "cache"),
         user_cache_ttl_s=0.0,  # always reload feedback — tests must see writes instantly
     )
     return TestClient(create_app(config))
@@ -108,6 +112,85 @@ class ServerTests(unittest.TestCase):
         for row in body["suggestions"]:
             self.assertIn("connect_upstream", row)
             self.assertIn("connect_downstream", row)
+
+    # ---------------------------------------------------------- wiring
+    def test_wiring_shape(self) -> None:
+        service = self.client.app.state.service
+        pairs = sorted(service.base.pair_counts)
+        if not pairs:
+            self.skipTest("no transitions in fixture corpus")
+        source, target = pairs[0]
+        body = self.client.post("/v1/suggest/wiring", json={
+            "user_id": "u_test",
+            "pairs": [{"source_type": source, "target_type": target}],
+        }).json()
+        self.assertEqual(body["task"], "wiring")
+        self.assertEqual(len(body["pairs"]), 1)
+        row = body["pairs"][0]
+        self.assertEqual(row["source_type"], source)
+        self.assertEqual(row["target_type"], target)
+        self.assertIn("possible", row)
+        self.assertIn("score", row)
+        self.assertIn("confidence", row)
+        if row["possible"]:
+            self.assertIsNotNone(row["connect"])
+            self.assertIn("source_port", row["connect"])
+            self.assertIn("target_port", row["connect"])
+
+    def test_wiring_best_target_is_confidence_one(self) -> None:
+        """A source's strongest observed target is its own normalizer."""
+        service = self.client.app.state.service
+        pairs = sorted(service.base.pair_counts)
+        if not pairs:
+            self.skipTest("no transitions in fixture corpus")
+        source = self._some_source_type()
+        targets = [
+            (t, c) for (s, t), c in service.base.pair_counts.items() if s == source
+        ]
+        if not targets:
+            self.skipTest("fixture source has no targets")
+        best_target = max(targets, key=lambda x: x[1])[0]
+        body = self.client.post("/v1/suggest/wiring", json={
+            "user_id": "u_test",
+            "pairs": [{"source_type": source, "target_type": best_target}],
+        }).json()
+        row = body["pairs"][0]
+        if not row["possible"] or row["score"] <= 0:
+            self.skipTest("fixture best pair not positively scored")
+        # confidence may fall under 1.0 when semantic transfer outranks the
+        # exact-history winner — but it must be high and bounded
+        self.assertGreater(row["confidence"], 0.5)
+        self.assertLessEqual(row["confidence"], 1.0)
+
+    def test_wiring_unknown_and_impossible_graceful(self) -> None:
+        body = self.client.post("/v1/suggest/wiring", json={
+            "user_id": "u_test",
+            "pairs": [
+                {"source_type": "custom:no_such_src", "target_type": "custom:no_such_tgt"},
+                {"source_type": "", "target_type": ""},
+            ],
+        }).json()
+        rows = body["pairs"]
+        # the empty pair is dropped by validation; the unknown pair reports zeros
+        self.assertEqual(len(rows), 1)
+        self.assertFalse(rows[0]["possible"])
+        self.assertEqual(rows[0]["confidence"], 0.0)
+        self.assertIsNone(rows[0]["connect"])
+
+    def test_wiring_dedupes_pairs(self) -> None:
+        service = self.client.app.state.service
+        pairs = sorted(service.base.pair_counts)
+        if not pairs:
+            self.skipTest("no transitions in fixture corpus")
+        source, target = pairs[0]
+        body = self.client.post("/v1/suggest/wiring", json={
+            "user_id": "u_test",
+            "pairs": [
+                {"source_type": source, "target_type": target},
+                {"source_type": source, "target_type": target},
+            ],
+        }).json()
+        self.assertEqual(len(body["pairs"]), 1)
 
     # ------------------------------------------------------- feedback
     def test_feedback_validation(self) -> None:

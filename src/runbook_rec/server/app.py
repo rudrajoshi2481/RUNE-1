@@ -3,6 +3,7 @@
 Endpoints (all under /v1):
   POST /v1/suggest/next       next-node or branch suggestions
   POST /v1/suggest/insertion  middle-node suggestions for A -> ? -> C
+  POST /v1/suggest/wiring     edge prediction over existing-node pairs
   POST /v1/feedback           impression/accept/reject/ignore events
   POST /v1/transition         a real wired edge (strongest learning signal)
   GET  /v1/user/{id}/stats    per-user learning state
@@ -36,6 +37,18 @@ class SuggestInsertionRequest(BaseModel):
     upstream_type: str
     downstream_type: str
     top_k: int | None = None
+
+
+class WiringPair(BaseModel):
+    source_type: str
+    target_type: str
+
+
+class SuggestWiringRequest(BaseModel):
+    user_id: str = "anonymous"
+    # one drop fans out to 2N candidate pairs in the studio — 200 caps
+    # pathological graphs without ever clipping a real one
+    pairs: list[WiringPair] = Field(default_factory=list, max_length=200)
 
 
 class FeedbackRequest(BaseModel):
@@ -126,6 +139,12 @@ def create_app(config: ServerConfig | None = None, service: RecommendationServic
     def suggest_insertion(req: SuggestInsertionRequest) -> dict[str, Any]:
         return service.suggest_insertion(
             req.user_id, req.upstream_type, req.downstream_type, top_k=req.top_k,
+        )
+
+    @app.post("/v1/suggest/wiring")
+    def suggest_wiring(req: SuggestWiringRequest) -> dict[str, Any]:
+        return service.suggest_wiring(
+            req.user_id, [p.model_dump() for p in req.pairs],
         )
 
     @app.post("/v1/feedback")
